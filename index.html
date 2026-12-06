@@ -76,12 +76,13 @@ html.touch #tiltPad{display:block}
 #tiltPad b{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:11px;color:var(--gold);font-weight:600}
 #tiltPad::before{content:'';position:absolute;left:22px;top:42px;bottom:42px;width:2px;background:var(--line);border-radius:1px}
 #tiltKnob{position:absolute;left:10px;width:26px;height:26px;border-radius:50%;background:var(--gold);box-shadow:0 2px 8px rgba(0,0,0,.5);bottom:42px;margin-bottom:-13px}
-#tiltPad.drag #tiltKnob{transform:scale(1.15)}html.touch .touchhelp{display:block}html.touch .kb{display:none}
-@media(max-width:720px){#tmin{display:block}#top.min .row,#top.min #rulerOut,#top.min #pinsBox{display:none}
+#tiltPad.drag #tiltKnob{transform:scale(1.15)}
+@media(max-height:500px) and (orientation:landscape){html #top{width:min(330px,45vw)}html #tiltPad{height:150px;transform:translateY(-30%)}}html.touch .touchhelp{display:block}html.touch .kb{display:none}
+@media(max-width:720px),(max-height:500px){#tmin{display:block}#top.min .row,#top.min #rulerOut,#top.min #pinsBox{display:none}
 .maplibregl-ctrl-bottom-right{margin-bottom:6px}#northBtn{transform-origin:center}}
 #layers [data-fac],#layers [data-sky]{padding:6px 4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lhead{display:flex;justify-content:space-between;align-items:center}#lhead button{min-height:28px;padding:1px 9px}
-@media(max-width:720px){#layers{top:auto;bottom:56px;width:auto;max-height:55vh}
+@media(max-width:720px),(max-height:500px){#layers{top:auto;bottom:56px;width:auto;max-height:55vh}
 #top{padding:8px;top:8px;left:8px;width:calc(100vw - 16px)}#top .muted{display:none}#top svg{width:24px;height:24px}
 #brand{margin-bottom:6px}h1{font-size:17px}#top .row{gap:4px;margin-top:5px}
 #top .row button{min-height:32px;padding:4px 4px;font-size:12px}#top input[type=text]{padding:6px 10px}}
@@ -135,7 +136,7 @@ body.hz .lbl.zone,body.ht .lbl.town,body.hc .lbl.city,body.hf .lbl.flight,body.h
 .pin{width:20px;height:20px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#b84ce8;border:2px solid #fff;box-shadow:0 2px 6px #000}
 .rdot{width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #e8c46e}
 .maplibregl-ctrl-attrib{background:rgba(12,16,26,.7)!important;color:var(--dim)}
-@media(max-width:720px){#hud{display:none}}
+@media(max-width:720px),(max-height:500px){#hud{display:none}}
 </style>
 <div id="tiltPad" aria-label="Tilt: drag up or down" role="slider" aria-valuemin="0" aria-valuemax="88"><span>TILT</span><i id="tiltKnob"></i><b id="tiltDeg">0°</b></div>
 <button id="northBtn" class="panel" title="Reorient north (N)" aria-label="Reorient north">N</button>
@@ -242,11 +243,12 @@ const VIEWS = {
 };
 const TOUCH = matchMedia('(pointer: coarse)').matches, SMALL = Math.min(innerWidth, innerHeight) < 700;
 let DZ = 0;
-const PORTRAIT = () => SMALL && innerHeight > innerWidth * 1.15, PADB = 104;
+const PORTRAIT = () => innerHeight > innerWidth * 1.15, PADB = 104;
 if (SMALL) { DZ = Math.max(-1.4, Math.log2(Math.min(innerWidth, innerHeight * 0.8) / 1000)); for (const k in VIEWS) VIEWS[k].zoom += DZ; }
 /* where the globe sits on a portrait phone, leaving a band above and below it for the titans */
 const phoneGlobe = () => { const W = innerWidth, H = innerHeight, t = document.getElementById('top').getBoundingClientRect().bottom, b = H - PADB, avail = b - t;
   const d = Math.max(W * 0.5, Math.min(W * 0.8, avail - 2 * Math.max(78, avail * 0.19))); return { t, b, d, cy: (t + b) / 2 }; };
+if (SMALL && !PORTRAIT()) { document.getElementById('top').classList.add('min'); document.getElementById('tmin').textContent = '▾'; }
 if (PORTRAIT()) { document.getElementById('top').classList.add('min'); document.getElementById('tmin').textContent = '▾';
   VIEWS.all.zoom = Math.log2(phoneGlobe().d / 2 * 2 * Math.PI / (0.86 * 512)); }
 document.documentElement.classList.toggle('touch', TOUCH);
@@ -314,12 +316,16 @@ function startMap() {
 function setTerrain() { map.setTerrain($('#o3d').checked ? { source: 'dem', exaggeration: +$('#ex').value } : null); }
 $('#o3d').onchange = setTerrain;
 $('#ex').oninput = () => { $('#exV').textContent = (+$('#ex').value).toFixed(1) + '×'; setTerrain(); };
-if (matchMedia('(max-width:720px)').matches) { $('#layers').classList.add('min'); $('#lmin').textContent = '+'; }
-const fitPad = (anim) => { if (!SMALL) return; const pad = { top: Math.round($('#top').getBoundingClientRect().bottom), bottom: PORTRAIT() ? PADB : 56, left: 0, right: 0 }; anim ? map.easeTo({ padding: pad, duration: 300 }) : map.setPadding(pad); clearTimeout(fitPad.t); fitPad.t = setTimeout(() => window.paintSky?.(), anim ? 320 : 0); };
+if (matchMedia('(max-width:720px),(max-height:500px)').matches || PORTRAIT() || innerWidth < 1500) { $('#layers').classList.add('min'); $('#lmin').textContent = '+'; }
+const fitPad = (anim) => {
+  if (SMALL && !PORTRAIT()) {                              // sideways phone: nudge the globe down a little, clear of the menu
+    const pad = { top: Math.round($('#top').getBoundingClientRect().bottom * 0.55), bottom: 0, left: 0, right: 0 };
+    anim ? map.easeTo({ padding: pad, duration: 300 }) : map.setPadding(pad); clearTimeout(fitPad.t); fitPad.t = setTimeout(() => window.paintSky?.(), anim ? 320 : 0); return; }
+  if (!PORTRAIT()) { window.paintSky?.(); return; } const pad = { top: Math.round($('#top').getBoundingClientRect().bottom), bottom: PORTRAIT() ? PADB : 56, left: 0, right: 0 }; anim ? map.easeTo({ padding: pad, duration: 300 }) : map.setPadding(pad); clearTimeout(fitPad.t); fitPad.t = setTimeout(() => window.paintSky?.(), anim ? 320 : 0); };
 $('#tmin').onclick = () => { const m = $('#top').classList.toggle('min'); $('#tmin').textContent = m ? '▾' : '▴'; $('#tmin').setAttribute('aria-expanded', !m); fitPad(true); };
 fitPad(false); addEventListener('resize', () => fitPad(false));
 if (SMALL) { const closeAttrib = () => document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(a => { a.classList.remove('maplibregl-compact-show'); a.removeAttribute('open'); }); map.once('load', closeAttrib); setTimeout(closeAttrib, 1500); }
-$('#lmin').onclick = () => { $('#layers').classList.toggle('min'); $('#lmin').textContent = $('#layers').classList.contains('min') ? '+' : '–'; };
+$('#lmin').onclick = () => { $('#layers').classList.toggle('min'); $('#lmin').textContent = $('#layers').classList.contains('min') ? '+' : '–'; clearTimeout(fitPad.t); fitPad.t = setTimeout(() => window.paintSky?.(), 60); };
 $('#oRoads').onchange = e => ['roads', 'roads-case'].forEach(l => map.getLayer(l) && map.setLayoutProperty(l, 'visibility', e.target.checked ? 'visible' : 'none'));
 $('#oShade').onchange = e => map.setLayoutProperty('hs', 'visibility', e.target.checked ? 'visible' : 'none');
 $('#oRoutes').onchange = e => map.setLayoutProperty('routes', 'visibility', e.target.checked ? 'visible' : 'none');
@@ -343,6 +349,7 @@ const LBL_STYLE = {
   town: { font: '600 12.5px "Segoe UI",sans-serif', color: '#f1ead6', halo: '#000', anchor: 'left', mark: 'dot' },
   sea: { font: 'italic 600 15px Georgia,serif', color: '#d9ecf6', halo: '#0b2742', anchor: 'center', spacing: 5 },
   seabig: { font: 'italic 600 21px Georgia,serif', color: '#d9ecf6', halo: '#0b2742', anchor: 'center', spacing: 8 },
+  cont: { font: '700 22px Georgia,serif', color: '#f7e7b4', halo: '#000', anchor: 'center', spacing: 5 },
 };
 function labelImage(text, st) {
   const R = 2, c = document.createElement('canvas'), g = c.getContext('2d');
@@ -379,17 +386,28 @@ function buildLabels() {
   });
   SEAS.forEach(([n, c, r, big], j) => {
     const id = 'S' + j; map.addImage(id, labelImage(n, LBL_STYLE[big ? 'seabig' : 'sea']).img, { pixelRatio: 2 });
-    feats.push({ type: 'Feature', properties: { k: 'sea', img: id, off: 0, n }, geometry: { type: 'Point', coordinates: at(c, r) } });
+    feats.push({ type: 'Feature', properties: { k: 'sea', img: id, off: 0, n, big: big === 'big' }, geometry: { type: 'Point', coordinates: at(c, r) } });
+  });
+  [['KALIMDOR', 0, at(M.conts.kalimdor.ox + 33, M.conts.kalimdor.oy + 36)], ['EASTERN', -13, at(M.conts.azeroth.ox + 33, M.conts.azeroth.oy + 38)], ['KINGDOMS', 13, at(M.conts.azeroth.ox + 33, M.conts.azeroth.oy + 38)]].forEach(([n, dy, c], j) => {
+    const id = 'C' + j; map.addImage(id, labelImage(n, LBL_STYLE.cont).img, { pixelRatio: 2 });
+    feats.push({ type: 'Feature', properties: { k: 'cont', img: id, off: 0, n, dy }, geometry: { type: 'Point', coordinates: c } });
   });
   map.addSource('places', { type: 'geojson', data: { type: 'FeatureCollection', features: feats } });
   const base = { type: 'symbol', source: 'places', layout: { 'icon-image': ['get', 'img'], 'icon-padding': 2 } };
   const L = (id, k, minz, maxz, anchor, extra = {}) => map.addLayer({ ...base, id, minzoom: minz, maxzoom: maxz, filter: ['==', ['get', 'k'], k],
     layout: { ...base.layout, 'icon-anchor': anchor, ...(anchor === 'left' ? { 'icon-offset': [-10, 0] } : {}), ...extra } });
-  L('lbl-sea', 'sea', 1.2, 6.5, 'center', { 'icon-allow-overlap': true, 'icon-pitch-alignment': 'map', 'icon-rotation-alignment': 'map' });
-  L('lbl-town', 'town', 6.3, 24, 'left', { 'symbol-sort-key': 3 });
-  L('lbl-flight', 'flight', 5.2, 24, 'center', { 'icon-allow-overlap': true });
-  L('lbl-zone', 'zone', 3.8, 7.2, 'center', { 'symbol-sort-key': 1 });
-  L('lbl-city', 'city', 3.8, 24, 'left', { 'icon-allow-overlap': true });
+  // ZO: phones show the whole globe at a lower zoom number, so every label threshold moves with it
+  // far-view text keeps a readable size on any screen and shrinks only a little as the globe shrinks
+  const ZO = VIEWS.all.zoom - 2.55, zr = 2.55 + ZO, fs = Math.max(0.62, Math.min(1, Math.min(innerWidth, innerHeight) / 800));
+  const far = ['interpolate', ['exponential', 2], ['zoom'], zr - 0.75, Math.max(0.5, fs * 0.6), zr, fs];
+  L('lbl-sea', 'sea', 0, 6.5 + ZO, 'center', { 'icon-allow-overlap': true, 'icon-pitch-alignment': 'map', 'icon-rotation-alignment': 'map', 'icon-size': far });
+  map.setPaintProperty('lbl-sea', 'icon-opacity', ['step', ['zoom'], ['case', ['get', 'big'], 1, 0], zr - 0.45, 1]);   // tiny globe: only the great seas
+  L('lbl-cont', 'cont', 0, 3.8 + ZO, 'center', { 'icon-allow-overlap': true, 'icon-size': far, 'icon-offset': ['literal', [0, 0]] });
+  map.setLayoutProperty('lbl-cont', 'icon-offset', ['case', ['==', ['get', 'dy'], 0], ['literal', [0, 0]], ['>', ['get', 'dy'], 0], ['literal', [0, 13]], ['literal', [0, -13]]]);
+  L('lbl-town', 'town', 6.3 + ZO, 24, 'left', { 'symbol-sort-key': 3 });
+  L('lbl-flight', 'flight', 5.2 + ZO, 24, 'center', { 'icon-allow-overlap': true });
+  L('lbl-zone', 'zone', 3.8 + ZO, 7.2 + ZO, 'center', { 'symbol-sort-key': 1 });
+  L('lbl-city', 'city', 3.8 + ZO, 24, 'left', { 'icon-allow-overlap': true });
   for (const id of LBL_LAYERS) {
     map.on('click', id, e => { if (ruler.on) return; e.preventDefault(); const f = e.features[0]; if (f.properties.k === 'sea' || f.properties.k === 'zone') return; stopTour(); showPopup(e.lngLat, f.properties.n); clickedLabel = true; });
     map.on('mouseenter', id, () => map.getCanvas().style.cursor = 'pointer');
@@ -403,7 +421,7 @@ function zoomLabels() {
   $('#zm').textContent = map.getZoom().toFixed(1);
   if (!map.getLayer('lbl-zone')) return;
   const vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-  vis('lbl-zone', !userHide.z); vis('lbl-town', !userHide.t); vis('lbl-flight', !userHide.f);
+  vis('lbl-zone', !userHide.z); map.getLayer('lbl-cont') && vis('lbl-cont', !userHide.z); vis('lbl-town', !userHide.t); vis('lbl-flight', !userHide.f);
   map.setFilter('lbl-flight', faction === 'all' ? ['==', ['get', 'k'], 'flight'] : ['all', ['==', ['get', 'k'], 'flight'], ['in', ['get', 'f'], ['literal', [faction, 'both', 'neutral']]]]);
 }
 map.on('zoom', () => $('#zm').textContent = map.getZoom().toFixed(1));
@@ -885,8 +903,23 @@ function paint() {
   if (PORTRAIT()) {                                        // phone held upright: three titans above the globe, four below
     const G = phoneGlobe(), top = [G.t + 6, G.cy - G.d / 2 - 4], bot = [G.cy + G.d / 2 + 6, G.b - 6];
     const row = (names, [y0, y1], w) => { const h = y1 - y0, sz = Math.min(h / 1.55, w / (names.length + 0.5)); if (sz < 34) return [];
-      return names.map((n, i) => [n, w * (i + 0.5) / names.length, y0 + (h - sz * 1.5) / 2 + sz / 2, sz]); };
-    spots = Object.fromEntries([...row(['Golganneth', "Aman'Thul", 'Norgannon'], top, W), ...row(['Eonar', "Khaz'goroth", 'Sargeras', 'Aggramar'], bot, W - 62)].map(([n, x, y, sz]) => [n, { x, y, sz }]));
+      const m = (W - w) / 2; return names.map((n, i) => [n, m + w * (i + 0.5) / names.length, y0 + (h - sz * 1.5) / 2 + sz / 2, sz]); };   // centred row
+    spots = Object.fromEntries([...row(['Golganneth', "Aman'Thul", 'Norgannon'], top, W), ...row(['Eonar', "Khaz'goroth", 'Sargeras', 'Aggramar'], bot, W - 124)].map(([n, x, y, sz]) => [n, { x, y, sz }]));
+  }
+  if (!spots) {                                            // landscape: a column of titans centred in the open space either side of the globe
+    let R = 0.86 * 512 * 2 ** VIEWS.all.zoom / (2 * Math.PI);
+    try { const t = map.transform, c = map.project(map.getCenter()); let e = null;   // measure the real globe edge, scaled to the starting view
+      for (let x = 0; x < c.x; x += 2) if (t.isPointOnMapSurface(new maplibregl.Point(x, c.y))) { e = x; break; }
+      if (e !== null && e > 2) R = (c.x - e) * 2 ** (VIEWS.all.zoom - map.getZoom()); } catch (err) {}
+    const gL = Math.max(90, W / 2 - R), lay = document.getElementById('layers').getBoundingClientRect(), menu = document.getElementById('top').getBoundingClientRect();
+    const layTop = lay.top < H / 2 && lay.bottom < H - 140;                       // Layers panel open at the top right?
+    const gapR = layTop ? lay.left - (W / 2 + R) : 0, useGap = gapR >= 120;     // room between the globe and the Layers panel?
+    const L = { y0: menu.bottom + 8, y1: H - (SMALL ? 26 : 70) }, Rr = useGap ? { y0: 12, y1: H - 70 } : { y0: layTop ? lay.bottom + 8 : 8, y1: H - (layTop ? 26 : 118) };
+    const left = ['Golganneth', "Aman'Thul", 'Eonar'], right = ['Norgannon', 'Aggramar', "Khaz'goroth", 'Sargeras'];
+    const sz = Math.max(40, Math.min(gL * 0.62, useGap ? gapR * 0.7 : 1e9, (L.y1 - L.y0) / left.length / 1.45, (Rr.y1 - Rr.y0) / right.length / 1.45, 190));
+    const col = (names, x, b) => { const h = b.y1 - b.y0; return names.map((n, i) => [n, x, b.y0 + h * (i + 0.5) / names.length - sz * 0.22, sz]); };
+    const xl = Math.max(60 + sz * 0.6, gL / 2), xr = useGap ? (W / 2 + R + lay.left) / 2 : Math.min(W - 62 - sz * 0.6, W - gL / 2);
+    spots = Object.fromEntries([...col(left, xl, L), ...col(right, xr, Rr)].map(([n, x, y, s]) => [n, { x, y, sz: s }]));
   }
   for (const T of TITANS) {
     let size = Math.min(W * 0.13, H * 0.155), ox = cx + T.at[0] * W - size / 2, oy = cy + T.at[1] * H - size / 2;
