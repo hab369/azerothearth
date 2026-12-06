@@ -435,10 +435,12 @@ function buildLabels() {
   map.setPaintProperty('lbl-sea', 'icon-opacity', ['interpolate', ['linear'], ['zoom'], zr - 0.55, ['case', ['get', 'big'], 1, 0], zr - 0.4, 1, zr + 1.6, 1, zr + 2.1, 0]);
   L('lbl-cont', 'cont', 0, 3.8 + ZO, 'center', onGlobe);
   map.setPaintProperty('lbl-cont', 'icon-opacity', ['interpolate', ['linear'], ['zoom'], 3.3 + ZO, 1, 3.8 + ZO, 0]);
-  L('lbl-town', 'town', 6.3 + ZO, 24, 'left', { 'symbol-sort-key': 3 });
-  L('lbl-flight', 'flight', 5.2 + ZO, 24, 'center', { 'icon-allow-overlap': true });
-  L('lbl-zone', 'zone', 3.8 + ZO, 7.2 + ZO, 'center', { 'symbol-sort-key': 1 });
-  L('lbl-city', 'city', 3.8 + ZO, 24, 'left', { 'icon-allow-overlap': true });
+  // every name grows as you zoom in and shrinks as you zoom out, in step with the globe (gently, so close-ups stay readable)
+  const grow = (z0, s0, z1, s1) => ['interpolate', ['exponential', 2], ['zoom'], z0 + ZO, s0, z1 + ZO, s1];
+  L('lbl-town', 'town', 6.3 + ZO, 24, 'left', { 'symbol-sort-key': 3, 'icon-size': grow(6.3, 0.8, 11, 1.45) });
+  L('lbl-flight', 'flight', 5.2 + ZO, 24, 'center', { 'icon-allow-overlap': true, 'icon-size': grow(5.2, 0.75, 11, 1.3) });
+  L('lbl-zone', 'zone', 3.8 + ZO, 7.2 + ZO, 'center', { 'symbol-sort-key': 1, 'icon-size': grow(3.8, 0.7, 7.2, 1.7) });
+  L('lbl-city', 'city', 3.8 + ZO, 24, 'left', { 'icon-allow-overlap': true, 'icon-size': grow(3.8, 0.75, 11, 1.5) });
   for (const id of LBL_LAYERS) {
     map.on('click', id, e => { if (ruler.on) return; e.preventDefault(); const f = e.features[0]; if (f.properties.k === 'sea' || f.properties.k === 'zone') return; stopTour(); showPopup(e.lngLat, f.properties.n); clickedLabel = true; });
     map.on('mouseenter', id, () => map.getCanvas().style.cursor = 'pointer');
