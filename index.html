@@ -244,9 +244,9 @@ const VIEWS = {
 const TOUCH = matchMedia('(pointer: coarse)').matches, SMALL = Math.min(innerWidth, innerHeight) < 700;
 let DZ = 0;
 const PORTRAIT = () => innerHeight > innerWidth * 1.15, PADB = 104;
-const RING = () => !SMALL && !PORTRAIT();                 // computer windows: titans in a ring around the globe
-const ringSz = () => Math.max(72, Math.min(150, innerHeight * 0.115));
-const ringMaxR = () => Math.min(innerHeight / 2 - 1.4 * ringSz() - 35, innerWidth / 2 - 1.4 * ringSz() - 20);
+const RING = () => true;                                  // titans in a ring around the globe on every screen
+const ringSz = () => SMALL || PORTRAIT() ? Math.max(58, Math.min(96, Math.min(innerWidth, innerHeight) * 0.2)) : Math.max(84, Math.min(170, innerHeight * 0.13));
+const ringMaxR = () => Math.min(innerHeight / 2 - 1.45 * ringSz() - 40, innerWidth / 2 - 1.4 * ringSz() - 20);
 function globeR() {                                        // the globe's real on-screen radius right now (null if it fills the view)
   try { const t = map.transform, c = map.project(map.getCenter());
     for (let x = 0; x < c.x; x += 1) if (t.isPointOnMapSurface(new maplibregl.Point(x, c.y))) return x > 1 ? c.x - x : null; } catch (e) {}
@@ -304,8 +304,8 @@ let started = false;
 function startMap() {
   const go = () => {
     if (started) return; started = true;
-    if (RING()) for (let k = 0; k < 3; k++) { const R = globeR(), M2 = ringMaxR(); if (!R || R <= M2 + 1) break; map.jumpTo({ zoom: map.getZoom() + Math.log2(M2 / R) }); }
-    if (RING()) { VIEWS.all.zoom = Math.min(VIEWS.all.zoom, map.getZoom()); setTimeout(() => window.paintSky?.(), 50); }
+    if (!SMALL && !PORTRAIT()) for (let k = 0; k < 3; k++) { const R = globeR(), M2 = ringMaxR(); if (!R || R <= M2 + 1) break; map.jumpTo({ zoom: map.getZoom() + Math.log2(M2 / R) }); }
+    if (!SMALL && !PORTRAIT()) { VIEWS.all.zoom = Math.min(VIEWS.all.zoom, map.getZoom()); setTimeout(() => window.paintSky?.(), 50); }
     map.addSource('routes', { type: 'geojson', data: M.routes });
     map.addLayer({ id: 'routes', type: 'line', source: 'routes', layout: { visibility: 'none', 'line-cap': 'round' }, paint: { 'line-color': '#e8c46e', 'line-width': ['interpolate', ['linear'], ['zoom'], 3, 1, 8, 3], 'line-dasharray': [2, 1.5], 'line-opacity': .85 } });
     if (window.WOWROADS) {
@@ -910,11 +910,11 @@ function paint() {
   g.textAlign = 'center';
   if (skyMode === 'space') return;
   let spots = null;
-  if (PORTRAIT()) {                                        // phone held upright: three titans above the globe, four below
+  if (!RING() && PORTRAIT()) {                             // (unused) phone held upright: three titans above the globe, four below
     const G = phoneGlobe(), top = [G.t + 6, G.cy - G.d / 2 - 4], bot = [G.cy + G.d / 2 + 6, G.b - 6];
     const row = (names, [y0, y1], w) => { const h = y1 - y0, sz = Math.min(h / 1.55, w / (names.length + 0.5)); if (sz < 34) return [];
       const m = (W - w) / 2; return names.map((n, i) => [n, m + w * (i + 0.5) / names.length, y0 + (h - sz * 1.5) / 2 + sz / 2, sz]); };   // centred row
-    spots = Object.fromEntries([...row(['Golganneth', "Aman'Thul", 'Norgannon'], top, W), ...row(['Eonar', "Khaz'goroth", 'Sargeras', 'Aggramar'], bot, W - 124)].map(([n, x, y, sz]) => [n, { x, y, sz }]));
+    spots = Object.fromEntries([...row(['Golganneth', "Aman'Thul", 'Norgannon'], top, W), ...row(['Eonar', "Khaz'goroth", 'Sargeras', 'Aggramar'], bot, W - 84)].map(([n, x, y, sz]) => [n, { x, y, sz }]));
   }
   if (!spots && RING()) {                                  // computer window: seven titans spaced evenly in a ring around the globe
     const R0 = globeR(), R = R0 ? R0 * 2 ** (VIEWS.all.zoom - map.getZoom()) : ringMaxR(), sz = ringSz(), rr = R + 0.72 * sz;
@@ -923,7 +923,7 @@ function paint() {
     // turn the ring (up to ±30°) to the angle where no titan sits under the menu, panels or map controls
     const obs = ['#top', '#layers', '#hud', '#northBtn', '.maplibregl-ctrl-bottom-right'].map(q => document.querySelector(q)?.getBoundingClientRect()).filter(r => r && r.width);
     const place = phi => order.map((n, i) => { const a = Math.PI / 2 + phi + i * 2 * Math.PI / 7; return [n, gx + rr * Math.cos(a), gy + rr * Math.sin(a) - sz * 0.12]; });
-    const cost = pts => pts.reduce((sum, [, x, y]) => { const bx = [x - sz * 0.55, y - sz * 0.5, x + sz * 0.55, y + sz * 0.62 + 24];
+    const cost = pts => pts.reduce((sum, [, x, y]) => { const bx = [x - sz * 0.6, y - sz * 0.5, x + sz * 0.6, y + sz * 0.62 + 36];
       let c = Math.max(0, -bx[0]) + Math.max(0, -bx[1]) + Math.max(0, bx[2] - W) + Math.max(0, bx[3] - H);
       for (const r of obs) c += Math.max(0, Math.min(bx[2], r.right + 6) - Math.max(bx[0], r.left - 6)) * Math.max(0, Math.min(bx[3], r.bottom + 6) - Math.max(bx[1], r.top - 6)) / sz;
       return sum + c; }, 0);
@@ -972,9 +972,9 @@ function paint() {
     // principal stars with real-looking magnitudes and tints
     T.st.forEach((pt, i) => { const [x, y] = P(pt); star(x, y, i === 0 ? .8 : 1.6 + R() * 1.6, i % 3 === 0 ? rgb : starRGB(R()), i === 0); });
     g.shadowColor = `rgba(${rgb},.8)`; g.shadowBlur = 10;
-    g.fillStyle = `rgba(${Math.min(255, T.c[0] + 30)},${Math.min(255, T.c[1] + 30)},${Math.min(255, T.c[2] + 30)},.85)`; g.font = `italic 600 ${Math.max(spots ? 11 : 13, size * .085)}px Georgia,serif`;
+    g.fillStyle = `rgba(${Math.min(255, T.c[0] + 40)},${Math.min(255, T.c[1] + 40)},${Math.min(255, T.c[2] + 40)},.97)`; const nf = Math.round(Math.max(SMALL ? 12 : 16, Math.min(24, size * .14))); g.font = `italic 700 ${nf}px Georgia,serif`;
     g.fillText(T.n, ox + size / 2, oy + size * 1.12);
-    g.fillStyle = 'rgba(230,236,255,.5)'; g.font = `italic ${Math.max(spots ? 9 : 10, size * .055)}px Georgia,serif`; g.fillText(T.t, ox + size / 2, oy + size * 1.12 + Math.max(spots ? 12 : 15, size * .085));
+    g.fillStyle = 'rgba(230,236,255,.78)'; g.font = `italic ${Math.round(nf * 0.72)}px Georgia,serif`; g.fillText(T.t, ox + size / 2, oy + size * 1.12 + nf * 1.05);
     g.shadowBlur = 0;
   }
 }
