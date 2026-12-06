@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Azeroth Earth</title>
+<meta name="description" content="Azeroth Earth: a 3D globe of World of Warcraft: Forever. Fly from orbit to the road with roads, zones, towns and flight paths. Unofficial fan project.">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<style>
+/* VOICE: an explorer's instrument over Azeroth. IDEA: Google Earth, but the planet is Azeroth.
+   PICTURE: the live 3D world fills the screen. COLOUR: deep sea navy, parchment gold accent.
+   TYPE: Friz-like serif titles (Georgia fallback), system UI body. LAYOUT: map full bleed, panels float. */
+:root{--glass:rgba(12,16,26,.82);--line:rgba(232,196,110,.22);--ink:#f3ead6;--dim:#b3a789;--gold:#e8c46e;--sea:#0d2b45;--horde:#e0543c;--ally:#4a8fe8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--sea);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#map{position:absolute;inset:0;background:transparent}
+#space{position:fixed;left:50%;top:50%;z-index:0;pointer-events:none;will-change:transform;contain:strict}
+body{background:#02040b}
+.panel{position:absolute;z-index:5;background:var(--glass);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 36px rgba(0,0,0,.5)}
+button,input{font:inherit;color:inherit}
+button{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:9px;padding:7px 11px;cursor:pointer;min-height:38px}
+button:hover{background:rgba(232,196,110,.14)}button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.on{background:var(--gold);color:#1a1408;border-color:var(--gold);font-weight:600}
+input[type=text]{width:100%;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-size:16px}
+h1{font:700 21px/1.1 Georgia,"Times New Roman",serif;margin:0;color:var(--gold);letter-spacing:.02em}
+h2{font-size:12px;color:var(--dim);font-weight:600;margin:12px 0 6px}
+.muted{color:var(--dim);font-size:13px}
+</style>
+</head>
+<body>
+<canvas id="space" aria-hidden="true"></canvas>
+<div id="map"></div>
+
+<style>
+#top{top:12px;left:12px;width:min(370px,calc(100vw - 24px));padding:12px;max-height:calc(100vh - 80px);overflow:auto}
+#brand{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+#results{list-style:none;margin:6px 0 0;padding:0;max-height:38vh;overflow:auto}
+#results li{padding:8px 10px;border-radius:9px;cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+#results li:hover,#results li.sel{background:rgba(232,196,110,.14)}
+#results small{color:var(--dim);white-space:nowrap}
+.row{display:flex;gap:6px;margin-top:8px}.row button{flex:1}
+#rulerOut{margin-top:8px;font-size:14px;display:none}
+#rulerOut b{color:var(--gold)}
+#pins{list-style:none;margin:6px 0 0;padding:0;max-height:24vh;overflow:auto}
+#pins li{display:flex;gap:6px;align-items:center;padding:4px 0;border-top:1px solid var(--line);font-size:14px}
+#pins li span{flex:1;cursor:pointer}#pins li button{min-height:30px;padding:2px 8px}
+</style>
+<section id="top" class="panel">
+  <div id="brand">
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="#123a5c" stroke="#e8c46e" stroke-width="1.5"/><path d="M9 11c2-2 4 0 5 3s-1 7 0 10M21 8c3 1 4 4 3 7s1 6 0 9" stroke="#8fb35a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M17 3v4M17 27v4M3 17h4M27 17h4" stroke="#e8c46e" stroke-width="1.2"/></svg>
+    <div><h1>Azeroth Earth</h1><div class="muted">World of Warcraft: Forever, from orbit to the road · unofficial fan project</div></div>
+  </div>
+  <input id="q" type="text" placeholder="Search zones, towns, flight masters" autocomplete="off" aria-label="Search places">
+  <ul id="results"></ul>
+  <div class="row"><button data-go="kalimdor">Kalimdor</button><button data-go="azeroth">Eastern Kingdoms</button><button data-go="all">Azeroth</button><button id="resetBtn" title="Reset to the starting view (Home)">Reset</button></div>
+  <div class="row"><button id="globeBtn" class="on">Globe</button><button id="tiltBtn">3D view</button><button id="noclipBtn" title="Free camera through terrain (V)">No-clip</button></div>
+  <div class="row"><button id="tourBtn">Tour ∞</button><button id="rulerBtn" title="Click points on the map to measure">Measure</button><button id="pinsBtn">Pins</button></div>
+  <div id="rulerOut"></div>
+  <div id="pinsBox" style="display:none"><div class="muted" style="margin-top:8px">Shift+click the map, then "Save pin".</div><ul id="pins"></ul></div>
+</section>
+
+<style>
+#layers{top:12px;right:12px;padding:10px 12px;width:210px;max-height:calc(100vh - 300px);overflow:auto}
+.tog{display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer;font-size:14px}
+.tog input{width:18px;height:18px;accent-color:var(--gold)}
+#layers input[type=range]{width:100%;accent-color:var(--gold)}
+#layers.min .body{display:none}
+#lhead{display:flex;justify-content:space-between;align-items:center}#lhead button{min-height:28px;padding:1px 9px}
+@media(max-width:720px){#layers{top:auto;bottom:56px}}
+</style>
+<section id="layers" class="panel">
+  <div id="lhead"><b>Layers</b><button id="lmin" aria-label="Collapse">–</button></div>
+  <div class="body">
+    <label class="tog"><input type="checkbox" id="oZones" checked> Zone names</label>
+    <label class="tog"><input type="checkbox" id="oTowns" checked> Towns &amp; landmarks</label>
+    <label class="tog"><input type="checkbox" id="oFlight" checked> Flight masters</label>
+    <label class="tog"><input type="checkbox" id="oRoads" checked> Roads</label>
+    <label class="tog"><input type="checkbox" id="oRoutes"> Flight routes</label>
+    <label class="tog"><input type="checkbox" id="oShade"> Relief shading</label>
+    <label class="tog"><input type="checkbox" id="o3d" checked> 3D terrain</label>
+    <h2>Mountain height <span id="exV">1.2×</span></h2>
+    <input type="range" id="ex" min="0.5" max="4" step="0.1" value="1.2" aria-label="Terrain exaggeration">
+    <h2>Sky</h2>
+    <div style="display:flex;gap:6px"><button data-sky="titans" class="on" style="flex:1">Titans</button><button data-sky="space" style="flex:1">Stars only</button></div>
+    <h2>Camera speed <span id="spV">4</span></h2>
+    <input type="range" id="sp" min="1" max="10" step="1" value="4" aria-label="Camera speed">
+    <div class="muted" style="margin-top:4px">W/S forward/back · A/D strafe · hold right mouse to look · Space up / C down · Q/E turn · R/F zoom · Shift = fast · V = no-clip · Home = reset view · Shift+click = location card</div>
+    <h2>Faction</h2>
+    <div style="display:flex;gap:6px"><button data-fac="all" class="on" style="flex:1">All</button><button data-fac="alliance" style="flex:1">Alliance</button><button data-fac="horde" style="flex:1">Horde</button></div>
+  </div>
+</section>
+
+<style>
+#northBtn{right:8px;bottom:254px;width:44px;height:44px;border-radius:50%;padding:0;font:700 16px Georgia,serif;color:var(--gold);display:grid;place-items:center;transition:transform .2s}
+#hud{left:12px;bottom:12px;padding:7px 12px;font-size:13px;color:var(--dim);white-space:nowrap}
+#hud b{color:var(--ink);font-weight:600}
+#toast{left:50%;top:14px;transform:translateX(-50%);padding:9px 16px;display:none;z-index:9;font:600 16px Georgia,serif;color:var(--gold)}
+#loading{left:50%;top:50%;transform:translate(-50%,-50%);padding:16px 22px;font-size:15px}
+.lbl{pointer-events:auto;cursor:pointer;white-space:nowrap;text-shadow:0 0 3px #000,0 0 6px #000,0 1px 2px #000;user-select:none}
+.lbl.sea{font:italic 600 15px Georgia,serif;color:#d9ecf6;letter-spacing:.35em;pointer-events:none;text-shadow:0 0 4px #0b2742,0 0 8px #0b2742}
+.lbl.sea.big{font-size:21px;letter-spacing:.45em}
+body.hs .lbl.sea{display:none!important}
+.lbl.zone{font:700 18px Georgia,serif;color:#f7e7b4;letter-spacing:.04em;pointer-events:none}
+.lbl.city{font:700 15px Georgia,serif;color:#fff2c4;display:flex;align-items:center;gap:5px}
+.lbl.city::before{content:"";width:10px;height:10px;border-radius:2px;background:var(--gold);border:1.5px solid #000;transform:rotate(45deg)}
+.lbl.town{font:600 12.5px "Segoe UI",sans-serif;color:#f1ead6;display:flex;align-items:center;gap:4px}
+.lbl.town::before{content:"";width:6px;height:6px;border-radius:50%;background:#f1ead6;border:1px solid #000}
+.lbl.flight{width:18px;height:18px;border-radius:50%;border:2px solid #111;display:grid;place-items:center;font-size:10px;font-weight:800;color:#111}
+.lbl.flight.alliance{background:var(--ally)}.lbl.flight.horde{background:var(--horde)}.lbl.flight.both,.lbl.flight.neutral{background:#e8c46e}
+body.hz .lbl.zone,body.ht .lbl.town,body.hc .lbl.city,body.hf .lbl.flight,body.hfa .lbl.flight.alliance,body.hfh .lbl.flight.horde{display:none!important}
+.maplibregl-popup-content{background:#141a26;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.maplibregl-popup-tip{border-top-color:#141a26!important;border-bottom-color:#141a26!important}
+.maplibregl-popup-close-button{color:var(--dim);font-size:18px}
+.pop b{display:block;font:700 15px Georgia,serif;color:var(--gold)}.pop code{display:block;margin:6px 0;padding:6px 8px;background:#0008;border-radius:7px;font-size:13px}
+.pop .acts{display:flex;gap:6px;flex-wrap:wrap}.pop button{min-height:30px;padding:3px 9px;font-size:13px}
+.pin{width:20px;height:20px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#b84ce8;border:2px solid #fff;box-shadow:0 2px 6px #000}
+.rdot{width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #e8c46e}
+.maplibregl-ctrl-attrib{background:rgba(12,16,26,.7)!important;color:var(--dim)}
+@media(max-width:720px){#hud{display:none}}
+</style>
+<button id="northBtn" class="panel" title="Reorient north (N)" aria-label="Reorient north">N</button>
+<div id="hud" class="panel"><b id="zn">Move the mouse over the map</b> · <b id="co">—</b> · zoom <b id="zm">—</b> · <b id="fps">—</b> fps</div>
+<div id="toast" class="panel"></div>
+<div id="loading" class="panel">Loading Azeroth…</div>
+
+<script src="lib/maplibre-gl.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/roads.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast = (t, ms = 3000) => { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', ms); };
+const M = window.WOWMETA, TS = 1600 / 3, W = M.grid * 512;
+const CAPITALS = new Set(['Stormwind', 'Stormwind City', 'Ironforge', 'Darnassus', 'Orgrimmar', 'Thunder Bluff', 'The Undercity', 'Undercity']);
+M.places.forEach(p => { if (p.k === 'zone' && CAPITALS.has(p.n)) p.k = 'city'; });
+
+/* ---------- tile store: data bundles are plain scripts so the page works straight from disk ---------- */
+const have = new Set(M.manifest), store = Object.create(null), pending = Object.create(null);
+window.WOWT = obj => Object.assign(store, obj);
+function loadBundle(id) {
+  if (!pending[id]) pending[id] = new Promise(res => {
+    const s = document.createElement('script'); s.src = `data/${id}.js`;
+    s.onload = s.onerror = () => res(); document.head.appendChild(s);
+  });
+  return pending[id];
+}
+const b64_unused = s => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
+async function solid(r, g, b, type) {
+  const c = new OffscreenCanvas(256, 256), x = c.getContext('2d'); x.fillStyle = `rgb(${r},${g},${b})`; x.fillRect(0, 0, 256, 256);
+  return await (await c.convertToBlob({ type })).arrayBuffer();
+}
+let FLAT_DEM, PLAIN;
+const bundleOf = (kind, z, x, y) => kind === 'i' && z < 2 ? 'i01_0_0' : `${kind}${z}_${Math.floor(x / M.bundle)}_${Math.floor(y / M.bundle)}`;
+async function getTile(kind, z, x, y) {
+  const k = `${kind}/${z}/${x}/${y}`;
+  if (!have.has(k)) return null;
+  if (!store[k]) await loadBundle(bundleOf(kind, z, x, y));
+  if (!store[k]) return null;
+  const buf = await (await fetch('data:application/octet-stream;base64,' + store[k])).arrayBuffer();
+  return buf;
+}
+const ready = (async () => {
+  const c = new OffscreenCanvas(256, 256), x = c.getContext('2d'); x.fillStyle = 'rgb(1,134,160)'; x.fillRect(0, 0, 256, 256);
+  FLAT_DEM = await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer();
+  PLAIN = await getTile('p', 0, 0, 0);
+})();
+async function fromAncestor(z, x, y) {
+  for (let up = 1; up <= 3 && z - up >= 0; up++) {
+    const az = z - up, ax = x >> up, ay = y >> up;
+    const buf = await getTile('i', az, ax, ay);
+    if (!buf) continue;
+    const n = 1 << up, sz = 256 / n;
+    const bmp = await createImageBitmap(new Blob([buf]));
+    const c = new OffscreenCanvas(256, 256), g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(bmp, (x - (ax << up)) * sz, (y - (ay << up)) * sz, sz, sz, 0, 0, 256, 256);
+    return await (await c.convertToBlob({ type: 'image/webp', quality: 0.85 })).arrayBuffer();
+  }
+  return null;
+}
+maplibregl.addProtocol('wow', async params => {
+  await ready;
+  const [kind, z, x, y] = params.url.replace('wow://', '').split('/').map((v, i) => i ? +v : v);
+  const t = await getTile(kind, z, x, y);
+  if (t) return { data: t };
+  if (kind === 'd') return { data: FLAT_DEM.slice(0) };
+  const anc = await fromAncestor(z, x, y);
+  return { data: (anc || PLAIN).slice(0) };
+});
+
+/* ---------- coordinates ---------- */
+const lngLatToPx = ll => { const x = (ll.lng + 180) / 360 * W; const s = Math.sin(ll.lat * Math.PI / 180); return [x, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * W]; };
+const pxToLngLat = (x, y) => [x / W * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * y / W))) * 180 / Math.PI];
+function toWorld(ll) {
+  const [px, py] = lngLatToPx(ll), u = px / 512, v = py / 512;
+  for (const [c, o] of Object.entries(M.conts)) {
+    const Y = (32 - (u - o.ox)) * TS, X = (32 - (v - o.oy)) * TS;
+    const zs = M.zones.filter(z => z.c === c && z.x0 <= X && X <= z.x1 && z.y0 <= Y && Y <= z.y1);
+    if (zs.length) {
+      const off = z => ((X - (z.x0 + z.x1) / 2) / (z.x1 - z.x0)) ** 2 + ((Y - (z.y0 + z.y1) / 2) / (z.y1 - z.y0)) ** 2;
+      zs.sort((a, b) => off(a) - off(b)); return { c, X, Y, zone: zs[0] };
+    }
+  }
+  const o = M.conts.kalimdor, ok = Math.abs(u - o.ox - 32) < 32;
+  const c = ok ? 'kalimdor' : 'azeroth', oo = M.conts[c];
+  return { c, X: (32 - (v - oo.oy)) * TS, Y: (32 - (u - oo.ox)) * TS, zone: null };
+}
+function zoneCoords(w) {
+  if (!w.zone) return null;
+  const z = w.zone;
+  return { name: z.n, x: (z.y1 - w.Y) / (z.y1 - z.y0) * 100, y: (z.x1 - w.X) / (z.x1 - z.x0) * 100 };
+}
+const yd = (a, b) => { const A = toWorld(a), B = toWorld(b); return Math.hypot(A.X - B.X, A.Y - B.Y); };
+
+/* ---------- map ---------- */
+const at = (c, r) => pxToLngLat(c * 512, r * 512);
+const VIEWS = {
+  kalimdor: { center: at(M.conts.kalimdor.ox + 34, M.conts.kalimdor.oy + 34), zoom: 3.7 },
+  azeroth: { center: at(M.conts.azeroth.ox + 34, M.conts.azeroth.oy + 40), zoom: 3.9 },
+  all: { center: at(156, 131), zoom: 2.55 }
+};
+const SEAS = [['The Great Sea', 157, 116, 'big'], ['The Maelstrom', 157, 142, ''], ['The Veiled Sea', 97, 116, 'big'], ['South Seas', 140, 172, 'big'], ['The Forbidding Sea', 166, 100, ''], ['Northern Reach', 126, 92, '']];
+window.map = undefined;
+const map = window.map = new maplibregl.Map({
+  container: 'map', ...VIEWS.all, pitch: 0, fadeDuration: 0, maxTileCacheZoomLevels: 6, cancelPendingTileRequestsWhileZooming: true, refreshExpiredTiles: false, pixelRatio: Math.min(devicePixelRatio || 1, 1), maxTileCacheSize: 600, minZoom: 0.6, maxZoom: 14, maxPitch: 88, centerClampedToGround: false, renderWorldCopies: false,
+  attributionControl: { compact: true, customAttribution: 'Azeroth Earth is an unofficial, non-commercial fan project, not affiliated with Blizzard. World of Warcraft imagery &amp; terrain © Blizzard Entertainment.' },
+  style: {
+    version: 8,
+    projection: { type: 'globe' },
+    sources: {
+      img: { type: 'raster', tiles: ['wow://i/{z}/{x}/{y}'], tileSize: 256, minzoom: 0, maxzoom: M.nz },
+      dem: { type: 'raster-dem', tiles: ['wow://d/{z}/{x}/{y}'], tileSize: 256, minzoom: 3, maxzoom: M.dz, encoding: 'mapbox' },
+      hs: { type: 'raster-dem', tiles: ['wow://d/{z}/{x}/{y}'], tileSize: 256, minzoom: 3, maxzoom: M.dz, encoding: 'mapbox' }
+    },
+    layers: [
+      { id: 'bg', type: 'background', paint: { 'background-color': '#1c4d76' } },
+      { id: 'img', type: 'raster', source: 'img', paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
+      { id: 'hs', type: 'hillshade', source: 'hs', layout: { visibility: 'none' }, paint: { 'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 3, 0.05, 6, 0.14, 9, 0.24], 'hillshade-shadow-color': 'rgba(10,14,24,0.5)', 'hillshade-highlight-color': 'rgba(255,248,225,0.18)', 'hillshade-accent-color': 'rgba(0,0,0,0)', 'hillshade-illumination-direction': 315 } }
+    ],
+    sky: { 'sky-color': '#24456e', 'horizon-color': '#cfe3f2', 'fog-color': '#a9c4d8', 'sky-horizon-blend': .5, 'horizon-fog-blend': .6, 'fog-ground-blend': .6, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 4, 1, 6.5, 0] }
+  }
+});
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+map.addControl(new maplibregl.FullscreenControl(), 'bottom-right');
+
+ready.then(startMap);
+/* quietly load every data bundle in the background while the map is idle, so flying never waits on a load */
+{
+  const ids = [...new Set([...have].map(k => { const [kind, z, x, y] = k.split('/'); return bundleOf(kind, +z, +x, +y); }))]
+    .sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)));
+  let i = 0, moving = false;
+  map.on('movestart', () => moving = true); map.on('moveend', () => moving = false);
+  const ric = window.requestIdleCallback || (f => setTimeout(() => f({ timeRemaining: () => 8 }), 200));
+  const next = () => {
+    if (i >= ids.length) return;
+    if (moving || flying) { setTimeout(() => ric(next), 600); return; }
+    loadBundle(ids[i++]).then(() => setTimeout(() => ric(next), 120));
+  };
+  map.once('idle', () => setTimeout(() => ric(next), 1500));
+}
+let started = false;
+function startMap() {
+  const go = () => {
+    if (started) return; started = true;
+    map.addSource('routes', { type: 'geojson', data: M.routes });
+    map.addLayer({ id: 'routes', type: 'line', source: 'routes', layout: { visibility: 'none', 'line-cap': 'round' }, paint: { 'line-color': '#e8c46e', 'line-width': ['interpolate', ['linear'], ['zoom'], 3, 1, 8, 3], 'line-dasharray': [2, 1.5], 'line-opacity': .85 } });
+    if (window.WOWROADS) {
+      map.addSource('roads', { type: 'geojson', data: window.WOWROADS });
+      map.addLayer({ id: 'roads-case', type: 'line', source: 'roads', minzoom: 4.5, layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#1a1208', 'line-opacity': .7, 'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 5, ['match', ['get', 't'], 'p', 2.4, 1.4], 9, ['match', ['get', 't'], 'p', 7, 4], 12, ['match', ['get', 't'], 'p', 26, 16]] } });
+      map.addLayer({ id: 'roads', type: 'line', source: 'roads', minzoom: 4.5, layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['match', ['get', 't'], 'p', '#ffd66b', '#f2e6c6'], 'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 5, ['match', ['get', 't'], 'p', 1.3, .7], 9, ['match', ['get', 't'], 'p', 4.5, 2.4], 12, ['match', ['get', 't'], 'p', 18, 10]] } });
+    }
+    map.addSource('ruler', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({ id: 'ruler', type: 'line', source: 'ruler', paint: { 'line-color': '#ffffff', 'line-width': 3, 'line-dasharray': [1, 1] } });
+    setTerrain(); buildLabels(); renderPins();
+    map.once('idle', () => { map.triggerRepaint(); setTimeout(() => map.triggerRepaint(), 400); });
+    $('#loading').style.display = 'none';
+  };
+  if (map.loaded() || map.isStyleLoaded()) go(); else map.on('load', go);
+}
+function setTerrain() { map.setTerrain($('#o3d').checked ? { source: 'dem', exaggeration: +$('#ex').value } : null); }
+$('#o3d').onchange = setTerrain;
+$('#ex').oninput = () => { $('#exV').textContent = (+$('#ex').value).toFixed(1) + '×'; setTerrain(); };
+$('#lmin').onclick = () => { $('#layers').classList.toggle('min'); $('#lmin').textContent = $('#layers').classList.contains('min') ? '+' : '–'; };
+$('#oRoads').onchange = e => ['roads', 'roads-case'].forEach(l => map.getLayer(l) && map.setLayoutProperty(l, 'visibility', e.target.checked ? 'visible' : 'none'));
+$('#oShade').onchange = e => map.setLayoutProperty('hs', 'visibility', e.target.checked ? 'visible' : 'none');
+$('#oRoutes').onchange = e => map.setLayoutProperty('routes', 'visibility', e.target.checked ? 'visible' : 'none');
+const bodyFlag = (cls, on) => document.body.classList.toggle(cls, !on);
+$('#oZones').onchange = e => { userHide.z = !e.target.checked; zoomLabels(); };
+$('#oSea') && ($('#oSea').onchange = e => map.setLayoutProperty('lbl-sea', 'visibility', e.target.checked ? 'visible' : 'none'));
+$('#oTowns').onchange = e => { userHide.t = !e.target.checked; zoomLabels(); };
+$('#oFlight').onchange = e => { userHide.f = !e.target.checked; zoomLabels(); };
+let faction = 'all';
+document.querySelectorAll('[data-fac]').forEach(b => b.onclick = () => {
+  faction = b.dataset.fac; document.querySelectorAll('[data-fac]').forEach(x => x.classList.toggle('on', x === b)); zoomLabels();
+});
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { stopTour(); map.flyTo({ ...VIEWS[b.dataset.go], pitch: b.dataset.go === 'all' ? 0 : 40, bearing: 0, duration: 3000 }); });
+
+/* ---------- labels ---------- */
+const userHide = { z: false, t: false, f: false };
+/* labels are drawn once to canvas images and rendered by the GPU as symbol layers */
+const LBL_STYLE = {
+  zone: { font: '700 18px Georgia,serif', color: '#f7e7b4', halo: '#000', anchor: 'center' },
+  city: { font: '700 15px Georgia,serif', color: '#fff2c4', halo: '#000', anchor: 'left', mark: 'diamond' },
+  town: { font: '600 12.5px "Segoe UI",sans-serif', color: '#f1ead6', halo: '#000', anchor: 'left', mark: 'dot' },
+  sea: { font: 'italic 600 15px Georgia,serif', color: '#d9ecf6', halo: '#0b2742', anchor: 'center', spacing: 5 },
+  seabig: { font: 'italic 600 21px Georgia,serif', color: '#d9ecf6', halo: '#0b2742', anchor: 'center', spacing: 8 },
+};
+function labelImage(text, st) {
+  const R = 2, c = document.createElement('canvas'), g = c.getContext('2d');
+  g.font = st.font;
+  const sp = st.spacing || 0, chars = [...text];
+  const tw = chars.reduce((w, ch) => w + g.measureText(ch).width + sp, -sp);
+  const fs = parseFloat(st.font.match(/(\d+(\.\d+)?)px/)[1]);
+  const markW = st.mark ? 14 : 0, pad = 6;
+  c.width = Math.ceil((tw + markW + pad * 2) * R); c.height = Math.ceil((fs * 1.5 + pad) * R);
+  g.scale(R, R); g.font = st.font; g.textBaseline = 'middle';
+  const cy = c.height / R / 2;
+  if (st.mark === 'dot') { g.beginPath(); g.arc(pad + 4, cy, 3.2, 0, 7); g.fillStyle = '#f1ead6'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = '#000'; g.stroke(); }
+  if (st.mark === 'diamond') { g.save(); g.translate(pad + 5, cy); g.rotate(Math.PI / 4); g.fillStyle = '#e8c46e'; g.fillRect(-4.5, -4.5, 9, 9); g.strokeStyle = '#000'; g.lineWidth = 1.4; g.strokeRect(-4.5, -4.5, 9, 9); g.restore(); }
+  let x = pad + markW;
+  g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = st.halo; g.fillStyle = st.color;
+  for (const ch of chars) { g.strokeText(ch, x, cy); x += g.measureText(ch).width + sp; }
+  x = pad + markW;
+  for (const ch of chars) { g.fillText(ch, x, cy); x += g.measureText(ch).width + sp; }
+  return { img: g.getImageData(0, 0, c.width, c.height), offset: st.anchor === 'left' ? -(pad + 4) : 0 };
+}
+function flightImage(fac) {
+  const R = 2, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 22 * R; g.scale(R, R);
+  g.beginPath(); g.arc(11, 11, 9, 0, 7); g.fillStyle = { alliance: '#4a8fe8', horde: '#e0543c' }[fac] || '#e8c46e'; g.fill();
+  g.lineWidth = 2; g.strokeStyle = '#111'; g.stroke(); g.fillStyle = '#111'; g.font = '800 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('✈', 11, 11.5);
+  return g.getImageData(0, 0, c.width, c.height);
+}
+function buildLabels() {
+  const feats = [];
+  M.places.forEach((p, i) => {
+    let id;
+    if (p.k === 'flight') { id = 'fl-' + p.f; if (!map.hasImage(id)) map.addImage(id, flightImage(p.f), { pixelRatio: 2 }); }
+    else { id = 'L' + i; const r = labelImage(p.n, LBL_STYLE[p.k]); map.addImage(id, r.img, { pixelRatio: 2 }); p.off = r.offset; }
+    feats.push({ type: 'Feature', properties: { i, k: p.k, f: p.f || '', img: id, off: p.off || 0, n: p.n }, geometry: { type: 'Point', coordinates: p.ll } });
+  });
+  SEAS.forEach(([n, c, r, big], j) => {
+    const id = 'S' + j; map.addImage(id, labelImage(n, LBL_STYLE[big ? 'seabig' : 'sea']).img, { pixelRatio: 2 });
+    feats.push({ type: 'Feature', properties: { k: 'sea', img: id, off: 0, n }, geometry: { type: 'Point', coordinates: at(c, r) } });
+  });
+  map.addSource('places', { type: 'geojson', data: { type: 'FeatureCollection', features: feats } });
+  const base = { type: 'symbol', source: 'places', layout: { 'icon-image': ['get', 'img'], 'icon-padding': 2 } };
+  const L = (id, k, minz, maxz, anchor, extra = {}) => map.addLayer({ ...base, id, minzoom: minz, maxzoom: maxz, filter: ['==', ['get', 'k'], k],
+    layout: { ...base.layout, 'icon-anchor': anchor, ...(anchor === 'left' ? { 'icon-offset': [-10, 0] } : {}), ...extra } });
+  L('lbl-sea', 'sea', 1.2, 6.5, 'center', { 'icon-allow-overlap': true, 'icon-pitch-alignment': 'map', 'icon-rotation-alignment': 'map' });
+  L('lbl-town', 'town', 6.3, 24, 'left', { 'symbol-sort-key': 3 });
+  L('lbl-flight', 'flight', 5.2, 24, 'center', { 'icon-allow-overlap': true });
+  L('lbl-zone', 'zone', 3.8, 7.2, 'center', { 'symbol-sort-key': 1 });
+  L('lbl-city', 'city', 3.8, 24, 'left', { 'icon-allow-overlap': true });
+  for (const id of LBL_LAYERS) {
+    map.on('click', id, e => { if (ruler.on) return; e.preventDefault(); const f = e.features[0]; if (f.properties.k === 'sea' || f.properties.k === 'zone') return; stopTour(); showPopup(e.lngLat, f.properties.n); clickedLabel = true; });
+    map.on('mouseenter', id, () => map.getCanvas().style.cursor = 'pointer');
+    map.on('mouseleave', id, () => map.getCanvas().style.cursor = ruler.on ? 'crosshair' : '');
+  }
+  zoomLabels();
+}
+const LBL_LAYERS = ['lbl-town', 'lbl-flight', 'lbl-city'];
+let clickedLabel = false;
+function zoomLabels() {
+  $('#zm').textContent = map.getZoom().toFixed(1);
+  if (!map.getLayer('lbl-zone')) return;
+  const vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+  vis('lbl-zone', !userHide.z); vis('lbl-town', !userHide.t); vis('lbl-flight', !userHide.f);
+  map.setFilter('lbl-flight', faction === 'all' ? ['==', ['get', 'k'], 'flight'] : ['all', ['==', ['get', 'k'], 'flight'], ['in', ['get', 'f'], ['literal', [faction, 'both', 'neutral']]]]);
+}
+map.on('zoom', () => $('#zm').textContent = map.getZoom().toFixed(1));
+
+/* ---------- HUD + popup ---------- */
+let hudQ = null;
+map.on('mousemove', e => { if (!hudQ) requestAnimationFrame(() => { hud(hudQ); hudQ = null; }); hudQ = e.lngLat; });
+function hud(ll) {
+  const e = { lngLat: ll };
+  const zc = zoneCoords(toWorld(e.lngLat));
+  $('#zn').textContent = zc ? zc.name : (toWorld(e.lngLat).c === 'kalimdor' ? 'Kalimdor' : 'Eastern Kingdoms');
+  $('#co').textContent = zc ? `${zc.x.toFixed(1)}, ${zc.y.toFixed(1)}` : '—';
+}
+let popup;
+function showPopup(ll, title) {
+  popup?.remove();
+  const w = toWorld(ll), zc = zoneCoords(w);
+  const way = zc ? `/way ${zc.name} ${zc.x.toFixed(1)} ${zc.y.toFixed(1)}` : '';
+  const d = document.createElement('div'); d.className = 'pop';
+  d.innerHTML = `<b>${esc(title || (zc ? zc.name : 'Unknown waters'))}</b>
+    <div class="muted">${zc ? esc(zc.name) + ' · ' + zc.x.toFixed(1) + ', ' + zc.y.toFixed(1) : ''}</div>
+    ${way ? `<code>${esc(way)}</code>` : ''}
+    <div class="acts">${way ? '<button data-a="copy">Copy /way</button>' : ''}<button data-a="pin">Save pin</button><button data-a="dive">Fly in</button></div>`;
+  d.querySelector('[data-a=copy]')?.addEventListener('click', async ev => { try { await navigator.clipboard.writeText(way); ev.target.textContent = 'Copied'; } catch (e) { ev.target.textContent = 'Copy failed'; } });
+  d.querySelector('[data-a=pin]').onclick = () => { addPin(ll, title || (zc ? `${zc.name} ${zc.x.toFixed(0)}, ${zc.y.toFixed(0)}` : 'Pin')); popup.remove(); };
+  d.querySelector('[data-a=dive]').onclick = () => map.flyTo({ center: ll, zoom: 10.5, pitch: 68, bearing: map.getBearing() + 30, duration: 3500 });
+  popup = new maplibregl.Popup({ offset: 12, maxWidth: '320px' }).setLngLat(ll).setDOMContent(d).addTo(map);
+}
+map.on('click', e => {
+  if (ruler.on) return addRulerPoint(e.lngLat);
+  if (clickedLabel || e.defaultPrevented) { clickedLabel = false; return; }
+  if (!e.originalEvent?.shiftKey) return;            // plain left-click does nothing; Shift+click shows the location card
+  const near = M.places.filter(p => p.k !== 'zone').map(p => ({ p, d: yd(e.lngLat, { lng: p.ll[0], lat: p.ll[1] }) })).sort((a, b) => a.d - b.d)[0];
+  showPopup(e.lngLat, near && near.d < 120 ? near.p.n : null);
+});
+
+/* ---------- search ---------- */
+let sel = 0, res = [];
+const kindLabel = { zone: 'Zone', city: 'Capital', town: 'Place', flight: 'Flight master' };
+$('#q').addEventListener('input', () => {
+  const v = $('#q').value.trim().toLowerCase();
+  if (v.length < 2) { $('#results').innerHTML = ''; res = []; return; }
+  res = M.places.filter(p => p.n.toLowerCase().includes(v))
+    .sort((a, b) => (a.n.toLowerCase().startsWith(v) ? 0 : 1) - (b.n.toLowerCase().startsWith(v) ? 0 : 1) || 'zcft'.indexOf(a.k[0]) - 'zcft'.indexOf(b.k[0])).slice(0, 12);
+  sel = 0; drawRes();
+});
+function drawRes() {
+  $('#results').innerHTML = res.length ? res.map((p, i) => `<li data-i="${i}" class="${i === sel ? 'sel' : ''}"><span>${esc(p.n)}</span><small>${kindLabel[p.k]} · ${esc(p.c)}</small></li>`).join('') : '<li class="muted">No matches</li>';
+  $('#results').querySelectorAll('li[data-i]').forEach(li => li.onclick = () => pick(res[li.dataset.i]));
+}
+$('#q').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, res.length - 1); drawRes(); e.preventDefault(); }
+  if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); drawRes(); e.preventDefault(); }
+  if (e.key === 'Enter' && res[sel]) pick(res[sel]);
+});
+function pick(p) {
+  stopTour(); $('#results').innerHTML = ''; $('#q').value = p.n;
+  map.flyTo({ center: p.ll, zoom: p.k === 'zone' ? 6.6 : 9.3, pitch: p.k === 'zone' ? 45 : 62, bearing: -15, duration: 4500, essential: true });
+  map.once('moveend', () => showPopup({ lng: p.ll[0], lat: p.ll[1] }, p.n));
+}
+
+/* ---------- ruler ---------- */
+const ruler = { on: false, pts: [], mk: [] };
+$('#rulerBtn').onclick = () => {
+  ruler.on = !ruler.on; $('#rulerBtn').classList.toggle('on', ruler.on);
+  ruler.pts = []; ruler.mk.forEach(m => m.remove()); ruler.mk = [];
+  map.getSource('ruler')?.setData({ type: 'FeatureCollection', features: [] });
+  $('#rulerOut').style.display = ruler.on ? 'block' : 'none';
+  $('#rulerOut').innerHTML = 'Click points on the map. Click Measure again to finish.';
+  map.getCanvas().style.cursor = ruler.on ? 'crosshair' : '';
+};
+function addRulerPoint(ll) {
+  ruler.pts.push([ll.lng, ll.lat]);
+  const el = document.createElement('div'); el.className = 'rdot'; ruler.mk.push(new maplibregl.Marker({ element: el }).setLngLat(ll).addTo(map));
+  map.getSource('ruler').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: ruler.pts } });
+  let t = 0; for (let i = 1; i < ruler.pts.length; i++) t += yd({ lng: ruler.pts[i - 1][0], lat: ruler.pts[i - 1][1] }, { lng: ruler.pts[i][0], lat: ruler.pts[i][1] });
+  const tm = s => s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.round(s)}s`;
+  $('#rulerOut').innerHTML = `<b>${Math.round(t).toLocaleString()} yards</b><br>On foot ${tm(t / 7)} · Mount (60%) ${tm(t / 11.2)} · Epic (100%) ${tm(t / 14)}`;
+}
+
+/* ---------- pins ---------- */
+let pins = []; const pinMk = [];
+try { pins = JSON.parse(localStorage.getItem('wowf-pins') || '[]'); } catch (e) {}
+const savePins = () => { try { localStorage.setItem('wowf-pins', JSON.stringify(pins)); } catch (e) {} };
+function addPin(ll, name) { pins.push({ ll: [ll.lng, ll.lat], name }); savePins(); renderPins(); toast(`Pinned ${name}`); }
+function renderPins() {
+  pinMk.splice(0).forEach(m => m.remove());
+  pins.forEach(p => { const el = document.createElement('div'); el.className = 'pin'; el.title = p.name;
+    el.onclick = ev => { ev.stopPropagation(); showPopup({ lng: p.ll[0], lat: p.ll[1] }, p.name); };
+    pinMk.push(new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(p.ll).addTo(map)); });
+  $('#pins').innerHTML = pins.length ? pins.map((p, i) => `<li><span data-i="${i}">${esc(p.name)}</span><button data-d="${i}" aria-label="Delete pin">✕</button></li>`).join('') : '<li class="muted">No pins yet.</li>';
+  $('#pins').querySelectorAll('span').forEach(s => s.onclick = () => { stopTour(); map.flyTo({ center: pins[s.dataset.i].ll, zoom: 9.5, pitch: 60, duration: 3000 }); });
+  $('#pins').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { pins.splice(b.dataset.d, 1); savePins(); renderPins(); });
+}
+$('#pinsBtn').onclick = () => { const b = $('#pinsBox'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; $('#pinsBtn').classList.toggle('on', b.style.display === 'block'); };
+
+/* ---------- endless tour ---------- */
+const TOUR = M.places.filter(p => p.k === 'city' || p.k === 'zone');
+let touring = false, tourTimer, ti = Math.floor(Math.random() * TOUR.length);
+function tourStep() {
+  if (!touring) return;
+  const p = TOUR[ti++ % TOUR.length], city = p.k === 'city', b = Math.random() * 360;
+  toast(`✦ ${p.n}`, 9000);
+  map.flyTo({ center: p.ll, zoom: city ? 9.6 : 7.4, pitch: city ? 70 : 62, bearing: b, duration: 10000, curve: 1.7, essential: true });
+  map.once('moveend', () => {
+    if (!touring) return;
+    map.easeTo({ bearing: b + 80, duration: 9000, easing: t => t });
+    tourTimer = setTimeout(tourStep, 9400);
+  });
+}
+function startTour() { touring = true; $('#tourBtn').classList.add('on'); $('#tourBtn').textContent = 'Stop tour'; popup?.remove(); tourStep(); }
+function stopTour() { if (!touring) return; touring = false; clearTimeout(tourTimer); map.stop(); $('#tourBtn').classList.remove('on'); $('#tourBtn').textContent = 'Tour ∞'; }
+let wantGlobe = true;
+$('#globeBtn').onclick = () => { wantGlobe = !wantGlobe; $('#globeBtn').classList.toggle('on', wantGlobe); autoProj(true); };
+function autoProj(force) {
+  if (noclip) return;
+  const want = wantGlobe ? 'globe' : 'mercator';
+  if (map.getProjection()?.type !== want) map.setProjection({ type: want });
+}
+
+// 3D view keeps the planet centred: tilt is capped by zoom (flat in orbit, full 3D close in) and,
+// when 3D view is on, eases in automatically as you zoom - applied inside MapLibre's camera update so animations aren't interrupted
+let tilt3D = false, lastZ = null, lookMove = false;
+const tiltCap = z => Math.max(0, Math.min(88, (z - 2.6) * 25));
+map.transformCameraUpdate = ({ zoom, pitch }) => {
+  if (noclip || lookMove) { lastZ = zoom; return {}; }
+  const z = zoom, cap = tiltCap(z), out = {};
+  let p = pitch;
+  if (tilt3D && lastZ !== null && Math.abs(z - lastZ) > 1e-4) {                      // zooming: ease toward the 3D curve
+    const target = Math.min(65, cap), step = 30 * Math.abs(z - lastZ);
+    p = p + Math.max(-step, Math.min(step, target - p));
+  }
+  p = Math.min(p, Math.max(cap, z >= 6 ? 88 : cap));                                    // never tip the globe off-centre
+  lastZ = z;
+  if (p !== pitch) out.pitch = p;
+  return out;
+};
+function resetView() {
+  if (noclip) setNoclip(false);
+  tilt3D = false; $('#tiltBtn').classList.remove('on');
+  stopTour(); popup?.remove(); held.clear(); lookDX = lookDY = 0;
+  wantGlobe = true; $('#globeBtn').classList.add('on'); map.setProjection({ type: 'globe' });
+  map.flyTo({ ...VIEWS.all, pitch: 0, bearing: 0, duration: 2500, essential: true });
+}
+$('#resetBtn').onclick = resetView;
+addEventListener('keydown', e => { if (e.code === 'Home' && !typing()) { e.preventDefault(); resetView(); } });
+$('#northBtn').onclick = () => map.easeTo({ bearing: 0, duration: 900 });
+map.on('rotate', () => { $('#northBtn').style.transform = `rotate(${-map.getBearing()}deg)`; });
+$('#sp').oninput = () => $('#spV').textContent = $('#sp').value;
+/* ---------- WASD flight ---------- */
+map.keyboard.disable();
+map.boxZoom.disable();
+/* right-button mouselook: drag right turns right, drag up looks up; works while flying */
+map.dragRotate.disable();
+const cv = map.getCanvasContainer();
+let looking = false, lx = 0, ly = 0, skipLook = false;
+document.addEventListener('pointerlockchange', () => { skipLook = true; });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('mousedown', e => {
+  if (e.button !== 2) return;
+  looking = true; lx = e.clientX; ly = e.clientY; stopTour(); e.preventDefault();
+  try { cv.requestPointerLock?.(); } catch (err) {}
+});
+addEventListener('mouseup', e => { if (e.button === 2 && looking) { looking = false; try { document.exitPointerLock?.(); } catch (err) {} } });
+let lookDX = 0, lookDY = 0;
+addEventListener('mousemove', e => {
+  if (!looking) return;
+  const locked = !!document.pointerLockElement;
+  const dx = locked ? e.movementX : e.clientX - lx, dy = locked ? e.movementY : e.clientY - ly;
+  lx = e.clientX; ly = e.clientY;
+  if (skipLook) { skipLook = false; return; }
+  if (Math.abs(dx) > 120 || Math.abs(dy) > 120) return;      // ignore spikes when the pointer locks
+  lookDX += dx; lookDY += dy; kick();                          // applied once per frame in fly()
+});
+const held = new Set();
+const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox';
+const MOVE = { KeyW: 1, KeyS: 1, KeyA: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, KeyQ: 1, KeyE: 1, KeyR: 1, KeyF: 1, Space: 1, KeyC: 1 };
+addEventListener('keydown', e => {
+  if (typing()) return;
+  if (e.code === 'KeyN') { map.easeTo({ bearing: 0, duration: 900 }); return; }
+  if (MOVE[e.code]) { e.preventDefault(); held.add(e.code); stopTour(); kick(); }
+  if (e.key === 'Shift') held.add('Shift');
+});
+addEventListener('keyup', e => { held.delete(e.code); if (e.key === 'Shift') held.delete('Shift'); });
+addEventListener('blur', () => { held.clear(); looking = false; });
+let last = 0, flying = false;
+function kick() { if (!flying) { if (noclip) syncFree(); flying = true; last = performance.now(); requestAnimationFrame(fly); } }
+let pendYaw = 0, pendPitch = 0, yawVel = 0;       // smoothed turning state
+function fly(t) {
+  const dt = Math.min(0.05, Math.max(0, (t - last) / 1000)); last = t;
+  const sens = 0.18;
+  pendYaw += lookDX * sens; pendPitch += -lookDY * sens; lookDX = lookDY = 0;   // mouse look goes into a smoothing buffer
+  const moving = [...held].some(k => MOVE[k]);
+  const sh = held.has('Shift');
+  const turn = (held.has('KeyE') ? 1 : 0) - (held.has('KeyQ') ? 1 : 0);
+  // Q/E: angular velocity eases up to speed and back down to rest
+  yawVel += (turn * 90 * (sh ? 2 : 1) - yawVel) * (1 - Math.exp(-dt * 7));
+  // mouse: apply the buffered turn smoothly (frame-rate independent), same total angle as the hand moved
+  const k = 1 - Math.exp(-dt * 24);
+  const dYaw = pendYaw * k + yawVel * dt, dPitch = pendPitch * k;
+  pendYaw -= pendYaw * k; pendPitch -= pendPitch * k;
+  const settling = Math.abs(pendYaw) > 0.02 || Math.abs(pendPitch) > 0.02 || Math.abs(yawVel) > 0.5;
+  if (!moving && !settling) { pendYaw = pendPitch = 0; yawVel = 0; flying = false; return; }
+  const v = (+$('#sp').value) * 160 * (sh ? 3 : 1) * dt;
+  const f = (held.has('KeyW') || held.has('ArrowUp') ? 1 : 0) - (held.has('KeyS') || held.has('ArrowDown') ? 1 : 0);
+  const r = (held.has('KeyD') || held.has('ArrowRight') ? 1 : 0) - (held.has('KeyA') || held.has('ArrowLeft') ? 1 : 0);
+  const zm = (held.has('KeyR') ? 1 : 0) - (held.has('KeyF') ? 1 : 0) - (held.has('Space') ? 1 : 0) + (held.has('KeyC') ? 1 : 0);
+  if (noclip) { flyFree(dt, f, r, dYaw, dPitch, zm, sh); requestAnimationFrame(fly); return; }
+  const cam = {};
+  if (f || r) {
+    const c = map.getCanvas(), cx = c.clientWidth / 2, cy = c.clientHeight * 0.62;
+    const a = map.unproject([cx, cy]), b2 = map.unproject([cx + r * v, cy - f * v]), cc = map.getCenter();
+    cam.center = [cc.lng + (b2.lng - a.lng), cc.lat + (b2.lat - a.lat)];
+  }
+  if (zm) cam.zoom = map.getZoom() + zm * 1.2 * dt;
+  if (Object.keys(cam).length) map.jumpTo(cam);
+  if (Math.abs(dYaw) > 1e-5 || Math.abs(dPitch) > 1e-5) lookFirstPerson(dYaw, dPitch);   // Q/E and mouse both turn in place
+  requestAnimationFrame(fly);
+}
+/* first-person look: turn the camera in place (like a game) rather than orbiting a point on the ground */
+function lookFirstPerson(dYaw, dPitch) {
+  // turn the camera about its own eye: keep camera height and ground position, move the look-at point
+  const p1 = map.getPitch(), p2 = Math.max(0, Math.min(85, p1 + dPitch)), yaw = map.getBearing() + dYaw;
+  const c = map.getCenter(), z = map.getZoom(), tr = map.transform;
+  const mpp = 40075016.68 * Math.cos(c.lat * Math.PI / 180) / (512 * 2 ** z);          // metres per pixel at centre
+  const L1 = tr.cameraToCenterDistance * mpp, H = L1 * Math.cos(p1 * Math.PI / 180);
+  const b1 = map.getBearing() * Math.PI / 180, b2 = yaw * Math.PI / 180;
+  // camera ground point
+  const back = H * Math.tan(p1 * Math.PI / 180);
+  const gE = -Math.sin(b1) * back, gN = -Math.cos(b1) * back;
+  const fwd = H * Math.tan(p2 * Math.PI / 180);
+  const dE = gE + Math.sin(b2) * fwd, dN = gN + Math.cos(b2) * fwd;
+  const lat = c.lat + dN / 111320, lng = c.lng + dE / (111320 * Math.cos(c.lat * Math.PI / 180));
+  const zoom = z + Math.log2(Math.cos(p2 * Math.PI / 180) / Math.max(1e-3, Math.cos(p1 * Math.PI / 180)));
+  lookMove = true; map.jumpTo({ center: [lng, lat], zoom, pitch: p2, bearing: yaw }); lookMove = false; lastZ = zoom;
+}
+/* ---------- noclip: a free 3D camera that passes through mountains, under the ground and up into the sky ---------- */
+let noclip = false, wasGlobe = false; const fc = { lng: 0, lat: 0, alt: 0, yaw: 0, pitch: 60 };
+const origElevate = map._elevateCameraIfInsideTerrain;
+function syncFree() {
+  const tr = map.transform, ll = tr.getCameraLngLat(), alt = tr.getCameraAltitude();
+  if (!isFinite(alt)) return false;
+  Object.assign(fc, { lng: ll.lng, lat: ll.lat, alt, yaw: map.getBearing(), pitch: map.getPitch() });
+  return true;
+}
+function setNoclip(on) {
+  noclip = on; $('#noclipBtn').classList.toggle('on', on); stopTour();
+  if (on) {
+    const view = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: Math.max(map.getPitch(), 45) };
+    wasGlobe = map.getProjection()?.type === 'globe';
+    map.setProjection({ type: 'mercator' });
+    map._elevateCameraIfInsideTerrain = () => ({});
+    map.setCenterClampedToGround(false); map.setMaxPitch(175);
+    map.jumpTo(view);                                   // same view as before the switch, no jump
+    requestAnimationFrame(() => { syncFree(); });
+    toast('No-clip on: fly anywhere, even through mountains (V to leave)');
+  } else {
+    const view = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: Math.min(map.getPitch(), 88) };
+    map._elevateCameraIfInsideTerrain = origElevate;
+    map.setMaxPitch(88);
+    
+    if (view.zoom < 5.2) view.pitch = Math.min(view.pitch, 30);
+    map.jumpTo(view); autoProj(true);
+    toast('No-clip off');
+  }
+}
+function applyFree() {
+  fc.pitch = Math.max(1, Math.min(175, fc.pitch));
+  try { map.jumpTo(map.calculateCameraOptionsFromCameraLngLatAltRotation([fc.lng, fc.lat], fc.alt, fc.yaw, fc.pitch, 0)); } catch (e) {}
+}
+function flyFree(dt, f, r, dYaw, dPitch, zm, sh) {
+  fc.yaw += dYaw; fc.pitch += dPitch;
+  let ground = 0; try { ground = map.terrain ? map.terrain.getElevationForLngLatZoom({ lng: fc.lng, lat: fc.lat }, map.getZoom()) : 0; } catch (e) {}
+  const above = Math.max(4000, Math.abs(fc.alt - ground));              // speed scales with height, like normal flight
+  const speed = (+$('#sp').value) * 0.45 * above * (sh ? 3 : 1) * dt;
+  const yaw = fc.yaw * Math.PI / 180, pit = fc.pitch * Math.PI / 180;
+  // forward follows where you look (pitch 0 = straight down, 90 = horizon, 180 = straight up)
+  const fe = Math.sin(yaw) * Math.sin(pit), fn = Math.cos(yaw) * Math.sin(pit), fu = -Math.cos(pit);
+  const re = Math.cos(yaw), rn = -Math.sin(yaw);
+  const dE = (fe * f + re * r) * speed, dN = (fn * f + rn * r) * speed;
+  fc.alt += (fu * f - zm) * speed;                                        // Space up, C down
+  fc.lat += dN / 111320; fc.lng += dE / (111320 * Math.cos(fc.lat * Math.PI / 180));
+  applyFree();
+}
+addEventListener('keydown', e => { if (e.code === 'KeyV' && !typing()) setNoclip(!noclip); });
+// leaving the ground far behind: hand back to the globe automatically
+map.on('zoom', () => { if (noclip && map.getZoom() < 4) { held.clear(); setNoclip(false); } });
+/* ---------- quality: Smooth (default) vs Detailed ---------- */
+function setQuality(q) {
+  const smooth = q === 'smooth';
+  document.querySelectorAll('[data-q]').forEach(b => b.classList.toggle('on', b.dataset.q === q));
+  map.setPixelRatio(smooth ? Math.min(devicePixelRatio || 1, 1) : (devicePixelRatio || 1));
+
+  try { localStorage.setItem('wowf-q', q); } catch (e) {}
+}
+document.querySelectorAll('[data-sky]').forEach(b => b.onclick = () => window.setSky(b.dataset.sky));
+
+/* fps meter */
+let frames = 0, fpsT = performance.now();
+map.on('render', () => { frames++; const n = performance.now(); if (n - fpsT > 1000) { $('#fps').textContent = Math.round(frames * 1000 / (n - fpsT)); frames = 0; fpsT = n; } });
+setInterval(() => { if (performance.now() - fpsT > 1500) { $('#fps').textContent = 'idle'; } }, 1500);
+$('#noclipBtn').onclick = () => setNoclip(!noclip);
+$('#tiltBtn').onclick = () => {
+  tilt3D = !tilt3D; $('#tiltBtn').classList.toggle('on', tilt3D);
+  const z = map.getZoom();
+  if (tilt3D && z < 4.5) map.easeTo({ zoom: 6, pitch: Math.min(65, tiltCap(6)), duration: 2200 });   // from orbit: dive in, tilt follows
+  else map.easeTo({ pitch: tilt3D ? Math.min(65, tiltCap(z)) : 0, duration: 1200 });
+};
+
+$('#tourBtn').onclick = () => touring ? stopTour() : startTour();
+['mousedown', 'touchstart', 'wheel'].forEach(ev => map.getCanvas().addEventListener(ev, stopTour, { passive: true }));
+
+/* ---------- the heavens: titan constellations (original figures) ---------- */
+{
+const sp = document.getElementById('space'), g = sp.getContext('2d');
+// each figure: stars in a unit box (x,y 0..1), links between star indices, a soft "spirit" outline path, tint
+const TITANS = [
+  { n: "Aman'Thul", t: 'the Highfather', c: [255, 226, 150], at: [-0.40, 0.02], s: 230,
+    st: [[.5,.05],[.38,.12],[.62,.12],[.5,.2],[.3,.34],[.7,.34],[.5,.42],[.36,.62],[.64,.62],[.28,.95],[.72,.95],[.86,.02],[.86,.98]],
+    ln: [[1,0],[0,2],[1,3],[2,3],[3,4],[3,5],[4,6],[5,6],[6,7],[6,8],[7,9],[8,10],[11,12],[5,11]],
+    sh: [[.5,.18],[.27,.36],[.24,.96],[.76,.96],[.73,.36]] },
+  { n: 'Sargeras', t: 'the Fallen', c: [210, 120, 255], at: [0.205, 0.36], s: 230,
+    st: [[.3,.02],[.7,.02],[.42,.16],[.58,.16],[.5,.24],[.24,.4],[.76,.4],[.5,.5],[.36,.78],[.64,.78],[.1,.1],[.22,.98]],
+    ln: [[0,2],[1,3],[2,4],[3,4],[4,5],[4,6],[5,7],[6,7],[7,8],[7,9],[10,5],[5,11]],
+    sh: [[.5,.22],[.22,.42],[.32,.96],[.68,.96],[.78,.42]] },
+  { n: 'Eonar', t: 'the Life-Binder', c: [150, 255, 190], at: [-0.40, 0.33], s: 210,
+    st: [[.5,.1],[.5,.24],[.1,.18],[.28,.28],[.72,.28],[.9,.18],[.5,.52],[.38,.9],[.62,.9],[.05,.36],[.95,.36]],
+    ln: [[0,1],[1,3],[3,2],[1,4],[4,5],[1,6],[6,7],[6,8],[2,9],[5,10]],
+    sh: [[.5,.22],[.1,.2],[.3,.34],[.36,.92],[.64,.92],[.7,.34],[.9,.2]] },
+  { n: 'Aggramar', t: 'the Avenger', c: [255, 160, 110], at: [0.40, 0.34], s: 210,
+    st: [[.5,.08],[.5,.2],[.3,.3],[.7,.3],[.16,.42],[.22,.6],[.5,.55],[.4,.92],[.6,.92],[.82,.1],[.82,.5]],
+    ln: [[0,1],[1,2],[1,3],[2,4],[4,5],[5,2],[1,6],[6,7],[6,8],[3,9],[9,10]],
+    sh: [[.5,.18],[.28,.3],[.14,.44],[.24,.62],[.4,.94],[.6,.94],[.72,.3]] },
+  { n: "Khaz'goroth", t: 'the Shaper', c: [255, 190, 120], at: [-0.205, 0.36], s: 200,
+    st: [[.45,.08],[.45,.2],[.22,.3],[.68,.26],[.86,.06],[.96,.16],[.45,.55],[.3,.88],[.6,.88],[.62,.7],[.95,.7],[.7,.82],[.88,.82]],
+    ln: [[0,1],[1,2],[1,3],[3,4],[4,5],[1,6],[6,7],[6,8],[9,10],[9,11],[10,12],[11,12]],
+    sh: [[.45,.18],[.2,.32],[.3,.9],[.6,.9],[.68,.28]] },
+  { n: 'Norgannon', t: 'the Lore-Keeper', c: [140, 200, 255], at: [0.21, -0.405], s: 200,
+    st: [[.5,.06],[.5,.18],[.3,.32],[.7,.32],[.38,.46],[.62,.46],[.5,.52],[.3,.95],[.7,.95],[.5,.4]],
+    ln: [[0,1],[1,2],[1,3],[2,4],[3,5],[4,9],[5,9],[4,6],[5,6],[1,9],[2,7],[3,8]],
+    sh: [[.5,.16],[.28,.34],[.26,.96],[.74,.96],[.72,.34]] },
+  { n: 'Golganneth', t: 'the Thunderer', c: [170, 235, 255], at: [-0.205, -0.405], s: 190,
+    st: [[.5,.1],[.5,.24],[.26,.34],[.74,.34],[.5,.6],[.36,.92],[.64,.92],[.86,.02],[.82,.14],[.9,.14],[.86,.62]],
+    ln: [[0,1],[1,2],[1,3],[1,4],[4,5],[4,6],[3,8],[7,8],[7,9],[8,10],[9,10]],
+    sh: [[.5,.22],[.24,.36],[.36,.94],[.64,.94],[.76,.36]] },
+];
+let skyMode = 'titans'; try { skyMode = localStorage.getItem('wowf-sky') || 'titans'; } catch (e) {}
+window.setSky = m => { skyMode = m; try { localStorage.setItem('wowf-sky', m); } catch (e) {} document.querySelectorAll('[data-sky]').forEach(b => b.classList.toggle('on', b.dataset.sky === m)); paint(); };
+let rnd = 7; const R = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
+/* figure art: engraved celestial-atlas strokes, drawn in each titan's unit box */
+const ART = {
+  "Aman'Thul": (L, C) => {           // crown, beard, robe folds, orb-topped staff
+    L([[.38,.12],[.40,.03],[.44,.09],[.5,.0],[.56,.09],[.6,.03],[.62,.12]]);
+    C(.5,.15,.075); L([[.44,.2],[.46,.3],[.5,.34],[.54,.3],[.56,.2]]);
+    L([[.3,.34],[.27,.6],[.24,.96]]); L([[.7,.34],[.73,.6],[.76,.96]]);
+    for (const x of [.36,.43,.5,.57,.64]) L([[x,.44],[x + (x - .5) * .25,.95]]);
+    L([[.24,.96],[.5,.92],[.76,.96]]); L([[.7,.34],[.86,.36]]);
+    L([[.86,.0],[.86,.98]]); C(.86,.0,.04); C(.86,.0,.065);
+  },
+  Sargeras: (L, C) => {              // horns, flaming hair, cracked armour, burning blade
+    L([[.42,.16],[.33,.08],[.3,.0],[.27,-.04]]); L([[.58,.16],[.67,.08],[.7,.0],[.73,-.04]]);
+    C(.5,.2,.07);
+    for (let i = 0; i < 7; i++) { const x = .36 + i * .047; L([[x,.18],[x - .03,.1 - (i % 2) * .04],[x + .01,.04 - (i % 3) * .02]]); }
+    L([[.24,.4],[.36,.48],[.5,.5],[.64,.48],[.76,.4]]); L([[.4,.6],[.46,.66],[.42,.72]]); L([[.6,.58],[.55,.66],[.6,.74]]);
+    L([[.36,.78],[.32,.96]]); L([[.64,.78],[.68,.96]]);
+    L([[.1,.1],[.22,.98]]); L([[.08,.22],[.2,.2]]); L([[.12,.3],[.16,.4],[.11,.5],[.17,.62],[.13,.74]]);
+  },
+  Eonar: (L, C) => {                 // flowing hair, leafy branches from her hands, gown
+    C(.5,.1,.065); L([[.44,.06],[.36,.14],[.38,.3],[.32,.44]]); L([[.56,.06],[.64,.14],[.62,.3],[.68,.44]]);
+    L([[.28,.28],[.18,.22],[.1,.18],[.04,.1]]); L([[.72,.28],[.82,.22],[.9,.18],[.96,.1]]);
+    for (const [x, y] of [[.16,.2],[.08,.14],[.12,.26],[.84,.2],[.92,.14],[.88,.26],[.05,.36],[.95,.36]]) { C(x, y, .018); L([[x,y],[x + .03,y - .04]]); }
+    L([[.38,.3],[.32,.6],[.26,.92]]); L([[.62,.3],[.68,.6],[.74,.92]]); L([[.26,.92],[.4,.88],[.5,.94],[.6,.88],[.74,.92]]);
+    for (let i = 0; i < 5; i++) L([[.38 + i * .06,.5],[.34 + i * .08,.9]]);
+  },
+  Aggramar: (L, C) => {              // plumed helm, round shield, greatsword
+    C(.5,.08,.06); L([[.5,.02],[.46,-.06],[.56,-.1],[.62,-.04]]);
+    C(.2,.5,.12); C(.2,.5,.08); L([[.2,.38],[.2,.62]]); L([[.08,.5],[.32,.5]]);
+    L([[.3,.3],[.36,.58],[.4,.92]]); L([[.7,.3],[.64,.58],[.6,.92]]); L([[.36,.55],[.64,.55]]);
+    L([[.82,.1],[.82,.5]]); L([[.76,.42],[.88,.42]]); C(.82,.53,.025); L([[.8,.1],[.82,.02],[.84,.1]]);
+  },
+  "Khaz'goroth": (L, C) => {         // braided beard, smith's apron, hammer, anvil with sparks
+    C(.45,.12,.065); for (const x of [.41,.45,.49]) L([[x,.17],[x - .01,.3],[x + .01,.38]]);
+    L([[.22,.3],[.26,.58],[.3,.88]]); L([[.68,.26],[.62,.58],[.6,.88]]); L([[.34,.4],[.56,.4],[.54,.8],[.36,.8],[.34,.4]]);
+    L([[.68,.26],[.86,.06]]); L([[.8,.0],[.94,.14],[1.0,.08],[.86,-.06],[.8,.0]]);
+    L([[.62,.7],[.95,.7],[.88,.82],[.7,.82],[.62,.7]]); L([[.74,.82],[.72,.94],[.88,.94],[.86,.82]]);
+    for (const [x, y] of [[.78,.6],[.84,.56],[.9,.62],[.72,.58]]) L([[.8,.68],[x, y]]);
+  },
+  Norgannon: (L, C) => {             // hood, open tome, orbiting rune ring
+    L([[.38,.2],[.42,.04],[.5,-.02],[.58,.04],[.62,.2]]); C(.5,.14,.06);
+    L([[.3,.32],[.26,.96]]); L([[.7,.32],[.74,.96]]);
+    L([[.36,.46],[.5,.42],[.64,.46],[.62,.56],[.5,.52],[.38,.56],[.36,.46]]); L([[.5,.42],[.5,.52]]);
+    for (let i = 0; i < 4; i++) { L([[.39,.47 + i * .02],[.48,.45 + i * .02]]); L([[.52,.45 + i * .02],[.61,.47 + i * .02]]); }
+    C(.5,.4,.36);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, x = .5 + Math.cos(a) * .36, y = .4 + Math.sin(a) * .36; L([[x - .015,y],[x + .015,y - .02],[x,y + .02]]); }
+  },
+  Golganneth: (L, C) => {            // wild hair, trident, lightning, waves
+    C(.5,.14,.065);
+    for (let i = 0; i < 6; i++) { const a = -2.6 + i * .42; L([[.5 + Math.cos(a) * .07,.14 + Math.sin(a) * .07],[.5 + Math.cos(a) * .16,.14 + Math.sin(a) * .16]]); }
+    L([[.26,.34],[.34,.62],[.36,.92]]); L([[.74,.34],[.66,.62],[.64,.92]]);
+    L([[.86,.02],[.86,.62]]); L([[.82,.14],[.82,.04]]); L([[.9,.14],[.9,.04]]); L([[.8,.14],[.92,.14]]);
+    L([[.14,.1],[.22,.24],[.16,.26],[.26,.42]]); L([[.08,.3],[.14,.4],[.1,.42],[.16,.52]]);
+    for (let k = 0; k < 3; k++) { const y = .96 + k * .04, pts = []; for (let i = 0; i <= 12; i++) pts.push([.12 + i * .064, y + Math.sin(i * 1.3 + k) * .015]); L(pts); }
+  },
+};
+const starRGB = t => t < .12 ? [160, 190, 255] : t < .35 ? [205, 220, 255] : t < .6 ? [255, 250, 240] : t < .82 ? [255, 226, 170] : [255, 180, 130];
+function star(x, y, mag, rgb, glow) {
+  const r = Math.max(.3, 2.8 - mag * .55);
+  if (glow && r > 1.3) {
+    const gr = g.createRadialGradient(x, y, 0, x, y, r * 7);
+    gr.addColorStop(0, `rgba(${rgb},.45)`); gr.addColorStop(.25, `rgba(${rgb},.12)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = gr; g.fillRect(x - r * 7, y - r * 7, r * 14, r * 14);
+    if (r > 2) { g.strokeStyle = `rgba(${rgb},.35)`; g.lineWidth = .7; g.beginPath(); g.moveTo(x - r * 6, y); g.lineTo(x + r * 6, y); g.moveTo(x, y - r * 6); g.lineTo(x, y + r * 6); g.stroke(); }
+  }
+  g.fillStyle = `rgba(${rgb},${Math.min(1, .35 + r * .3)})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  if (r > 1) { g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(x, y, r * .45, 0, 7); g.fill(); }
+}
+function inPoly(x, y, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
+function paint() {
+  const W = innerWidth, H = innerHeight, D = Math.ceil(Math.hypot(W, H) * 1.02) + 8, dpr = 1;
+  sp.width = D * dpr; sp.height = D * dpr; sp.style.width = sp.style.height = D + 'px';
+  sp.style.marginLeft = sp.style.marginTop = (-D / 2) + 'px';
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); rnd = 7;
+  const cx = D / 2, cy = D / 2, unit = Math.min(W, H);
+  g.fillStyle = '#000'; g.fillRect(0, 0, D, D);
+  // plain black sky with small, simple stars
+  for (let i = 0; i < 2600; i++) {
+    const x = R() * D, y = R() * D, m = R() ** 5;
+    const r = .35 + m * 1.1, a = .25 + m * .65 + R() * .1;
+    const [cr, cg, cb] = starRGB(R());
+    g.fillStyle = `rgba(${cr},${cg},${cb},${a})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+  g.textAlign = 'center';
+  if (skyMode === 'space') return;
+  for (const T of TITANS) {
+    const size = Math.min(W * 0.13, H * 0.155), ox = cx + T.at[0] * W - size / 2, oy = cy + T.at[1] * H - size / 2;
+    const P = ([x, y]) => [ox + x * size, oy + y * size];
+    const rgb = T.c.join(',');
+    // nebular aura around the figure
+    // ghostly body
+    g.save(); g.filter = `blur(${Math.max(2, size * .05)}px)`; g.fillStyle = `rgba(${rgb},.09)`; g.beginPath();
+    T.sh.forEach((pt, i) => { const [x, y] = P(pt); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.fill(); g.restore();
+    // engraved atlas art
+    g.save(); g.strokeStyle = `rgba(${rgb},.26)`; g.lineWidth = Math.max(.6, size * .006); g.lineJoin = g.lineCap = 'round';
+    g.shadowColor = `rgba(${rgb},.6)`; g.shadowBlur = 4;
+    const L = pts => { g.beginPath(); pts.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); };
+    const C = (x, y, r) => { const [px, py] = P([x, y]); g.beginPath(); g.arc(px, py, r * size, 0, 7); g.stroke(); };
+    ART[T.n]?.(L, C); g.restore();
+    // faint member stars scattered through the figure
+    const poly = T.sh.map(([x, y]) => [x * 1.08 - .04, y * 1.04 - .02]);
+    for (let k = 0, n = 0; k < 400 && n < 46; k++) { const x = R() * 1.1 - .05, y = R() * 1.1 - .05; if (!inPoly(x, y, poly) && R() > .25) continue; const [px, py] = P([x, y]); star(px, py, 4.6 + R() * 1.6, starRGB(R()), false); n++; }
+    // constellation figure lines (thin, like a star chart)
+    g.save(); g.strokeStyle = `rgba(${rgb},.42)`; g.lineWidth = 1; g.shadowColor = `rgba(${rgb},.8)`; g.shadowBlur = 6;
+    for (const [a, c] of T.ln) { const A = P(T.st[a]), B = P(T.st[c]), dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy), gap = Math.min(5, l * .2);
+      g.beginPath(); g.moveTo(A[0] + dx / l * gap, A[1] + dy / l * gap); g.lineTo(B[0] - dx / l * gap, B[1] - dy / l * gap); g.stroke(); }
+    g.restore();
+    // principal stars with real-looking magnitudes and tints
+    T.st.forEach((pt, i) => { const [x, y] = P(pt); star(x, y, i === 0 ? .8 : 1.6 + R() * 1.6, i % 3 === 0 ? rgb : starRGB(R()), i === 0); });
+    g.shadowColor = `rgba(${rgb},.8)`; g.shadowBlur = 10;
+    g.fillStyle = `rgba(${Math.min(255, T.c[0] + 30)},${Math.min(255, T.c[1] + 30)},${Math.min(255, T.c[2] + 30)},.85)`; g.font = `italic 600 ${Math.max(13, size * .085)}px Georgia,serif`;
+    g.fillText(T.n, ox + size / 2, oy + size * 1.12);
+    g.fillStyle = 'rgba(230,236,255,.5)'; g.font = `italic ${Math.max(10, size * .055)}px Georgia,serif`; g.fillText(T.t, ox + size / 2, oy + size * 1.12 + Math.max(15, size * .085));
+    g.shadowBlur = 0;
+  }
+}
+setSky(skyMode); addEventListener('resize', () => { clearTimeout(paint.t); paint.t = setTimeout(paint, 200); });
+const c0 = map.getCenter();
+let driftQueued = false, spShown = true;
+const drift = () => {
+  driftQueued = false;
+  const z = map.getZoom(), op = z < 4.2 ? 1 : Math.max(0, 1 - (z - 4.2) / 1.3);
+  const show = op > 0.01;
+  if (show !== spShown) { sp.style.display = show ? '' : 'none'; spShown = show; }     // hidden = no compositing cost at all
+  if (!show) return;
+  sp.style.transform = `rotate(${(-map.getBearing()).toFixed(2)}deg)`;                 // pure rotation: no sliding, edges never exposed
+  sp.style.opacity = op.toFixed(3);
+};
+map.on('move', () => { if (!driftQueued) { driftQueued = true; requestAnimationFrame(drift); } }); drift();
+}
+}
+</script>
+</body>
+</html>
