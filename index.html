@@ -88,6 +88,8 @@ h2{font-size:12px;color:var(--dim);font-weight:600;margin:12px 0 6px}
     <div style="display:flex;gap:6px"><button data-sky="titans" class="on" style="flex:1">Titans</button><button data-sky="space" style="flex:1">Stars only</button></div>
     <h2>Camera speed <span id="spV">4</span></h2>
     <input type="range" id="sp" min="1" max="10" step="1" value="4" aria-label="Camera speed">
+    <h2>Field of view <span id="fovV">37°</span> <button id="fovReset" style="min-height:22px;padding:0 6px;font-size:11px;margin-left:4px">reset</button></h2>
+    <input type="range" id="fov" min="15" max="110" step="1" value="37" aria-label="Field of view">
     <div class="muted" style="margin-top:4px">W/S forward/back · A/D strafe · hold right mouse to look · Space up / C down · Q/E turn · R/F zoom · Shift = fast · V = no-clip · Home = reset view · Shift+click = location card</div>
     <h2>Faction</h2>
     <div style="display:flex;gap:6px"><button data-fac="all" class="on" style="flex:1">All</button><button data-fac="alliance" style="flex:1">Alliance</button><button data-fac="horde" style="flex:1">Horde</button></div>
@@ -522,6 +524,11 @@ addEventListener('keydown', e => { if (e.code === 'Home' && !typing()) { e.preve
 $('#northBtn').onclick = () => map.easeTo({ bearing: 0, duration: 900 });
 map.on('rotate', () => { $('#northBtn').style.transform = `rotate(${-map.getBearing()}deg)`; });
 $('#sp').oninput = () => $('#spV').textContent = $('#sp').value;
+const FOV0 = Math.round(map.getVerticalFieldOfView());
+const setFov = v => { v = Math.max(15, Math.min(110, +v)); $('#fov').value = v; $('#fovV').textContent = v + '°'; map.setVerticalFieldOfView(v); try { localStorage.setItem('wowf-fov', v); } catch (e) {} };
+$('#fov').oninput = () => setFov($('#fov').value);
+$('#fovReset').onclick = () => setFov(FOV0);
+{ let f = null; try { f = localStorage.getItem('wowf-fov'); } catch (e) {} setFov(f || FOV0); }
 /* ---------- WASD flight ---------- */
 map.keyboard.disable();
 map.boxZoom.disable();
