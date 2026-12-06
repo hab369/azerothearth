@@ -238,13 +238,13 @@ document.documentElement.classList.toggle('touch', TOUCH);
 const SEAS = [['The Great Sea', 157, 116, 'big'], ['The Maelstrom', 157, 142, ''], ['The Veiled Sea', 97, 116, 'big'], ['South Seas', 140, 172, 'big'], ['The Forbidding Sea', 166, 100, ''], ['Northern Reach', 126, 92, '']];
 window.map = undefined;
 const map = window.map = new maplibregl.Map({
-  container: 'map', ...VIEWS.all, pitch: 0, fadeDuration: 0, maxTileCacheZoomLevels: 6, cancelPendingTileRequestsWhileZooming: true, refreshExpiredTiles: false, pixelRatio: Math.min(devicePixelRatio || 1, 1), maxTileCacheSize: TOUCH ? 220 : 600, minZoom: 0.6, maxZoom: 14, maxPitch: 88, centerClampedToGround: false, renderWorldCopies: false,
+  container: 'map', ...VIEWS.all, pitch: 0, fadeDuration: 0, maxTileCacheZoomLevels: 6, cancelPendingTileRequestsWhileZooming: true, refreshExpiredTiles: false, pixelRatio: Math.min(devicePixelRatio || 1, 2), maxTileCacheSize: TOUCH ? 220 : 600, minZoom: 0.6, maxZoom: 14, maxPitch: 88, centerClampedToGround: false, renderWorldCopies: false,
   attributionControl: { compact: true, customAttribution: 'Az Earth is an unofficial, non-commercial fan project, not affiliated with Blizzard. World of Warcraft imagery &amp; terrain © Blizzard Entertainment.' },
   style: {
     version: 8,
     projection: { type: 'globe' },
     sources: {
-      img: { type: 'raster', tiles: ['wow://i/{z}/{x}/{y}'], tileSize: 256, minzoom: 0, maxzoom: M.nz },
+      img: { type: 'raster', tiles: ['wow://i/{z}/{x}/{y}'], tileSize: 128, minzoom: 0, maxzoom: M.nz },
       dem: { type: 'raster-dem', tiles: ['wow://d/{z}/{x}/{y}'], tileSize: 256, minzoom: 3, maxzoom: M.dz, encoding: 'mapbox' },
       hs: { type: 'raster-dem', tiles: ['wow://d/{z}/{x}/{y}'], tileSize: 256, minzoom: 3, maxzoom: M.dz, encoding: 'mapbox' }
     },
