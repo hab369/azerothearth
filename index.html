@@ -61,11 +61,12 @@ h2{font-size:12px;color:var(--dim);font-weight:600;margin:12px 0 6px}
 </section>
 
 <style>
-#layers{top:12px;right:12px;padding:10px 12px;width:210px;max-height:calc(100vh - 300px);overflow:auto}
+#layers{top:12px;right:12px;padding:10px 12px;width:236px;max-height:calc(100vh - 300px);overflow:auto}
 .tog{display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer;font-size:14px}
 .tog input{width:18px;height:18px;accent-color:var(--gold)}
 #layers input[type=range]{width:100%;accent-color:var(--gold)}
 #layers.min .body{display:none}
+#layers [data-fac],#layers [data-sky]{padding:6px 4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lhead{display:flex;justify-content:space-between;align-items:center}#lhead button{min-height:28px;padding:1px 9px}
 @media(max-width:720px){#layers{top:auto;bottom:56px;width:auto;max-height:55vh}
 #top{padding:8px;top:8px;left:8px;width:calc(100vw - 16px)}#top .muted{display:none}#top svg{width:24px;height:24px}
