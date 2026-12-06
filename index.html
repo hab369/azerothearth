@@ -69,7 +69,14 @@ h2{font-size:12px;color:var(--dim);font-weight:600;margin:12px 0 6px}
 #layers.min .body{display:none}
 #tmin{display:none;min-height:30px;padding:2px 10px}
 #map{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-.touchhelp{display:none}html.touch .touchhelp{display:block}html.touch .kb{display:none}
+.touchhelp{display:none}
+#tiltPad{display:none;position:absolute;z-index:6;left:8px;top:50%;transform:translateY(-55%);width:46px;height:210px;border-radius:23px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(10px);touch-action:none;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+html.touch #tiltPad{display:block}
+#tiltPad span{position:absolute;top:8px;left:0;right:0;text-align:center;font-size:10px;letter-spacing:.12em;color:var(--dim)}
+#tiltPad b{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:11px;color:var(--gold);font-weight:600}
+#tiltPad::before{content:'';position:absolute;left:22px;top:42px;bottom:42px;width:2px;background:var(--line);border-radius:1px}
+#tiltKnob{position:absolute;left:10px;width:26px;height:26px;border-radius:50%;background:var(--gold);box-shadow:0 2px 8px rgba(0,0,0,.5);bottom:42px;margin-bottom:-13px}
+#tiltPad.drag #tiltKnob{transform:scale(1.15)}html.touch .touchhelp{display:block}html.touch .kb{display:none}
 @media(max-width:720px){#tmin{display:block}#top.min .row,#top.min #rulerOut,#top.min #pinsBox{display:none}
 .maplibregl-ctrl-bottom-right{margin-bottom:6px}#northBtn{transform-origin:center}}
 #layers [data-fac],#layers [data-sky]{padding:6px 4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -95,7 +102,7 @@ h2{font-size:12px;color:var(--dim);font-weight:600;margin:12px 0 6px}
     <div style="display:flex;gap:6px"><button data-sky="titans" class="on" style="flex:1">Titans</button><button data-sky="space" style="flex:1">Stars only</button></div>
     <h2 class="kb">Camera speed <span id="spV">4</span></h2>
     <input type="range" id="sp" min="1" max="10" step="1" value="4" aria-label="Camera speed" class="kb">
-    <div class="muted touchhelp" style="margin-top:4px">Drag to move · pinch to zoom · twist with two fingers to turn · drag two fingers up/down to tilt · press and hold for a location card</div>
+    <div class="muted touchhelp" style="margin-top:4px">Drag to move · pinch to zoom · twist with two fingers to turn · slide the TILT bar (or drag two fingers up/down) to tilt · double-tap TILT to level · press and hold for a location card</div>
     <div class="muted kb" style="margin-top:4px">W/S forward/back · A/D strafe · hold right mouse to look · Space up / C down · Q/E turn · R/F zoom · Shift = fast · V = no-clip · Home = reset view · Shift+click = location card</div>
     <h2>Faction</h2>
     <div style="display:flex;gap:6px"><button data-fac="all" class="on" style="flex:1">All</button><button data-fac="alliance" style="flex:1">Alliance</button><button data-fac="horde" style="flex:1">Horde</button></div>
@@ -130,6 +137,7 @@ body.hz .lbl.zone,body.ht .lbl.town,body.hc .lbl.city,body.hf .lbl.flight,body.h
 .maplibregl-ctrl-attrib{background:rgba(12,16,26,.7)!important;color:var(--dim)}
 @media(max-width:720px){#hud{display:none}}
 </style>
+<div id="tiltPad" aria-label="Tilt: drag up or down" role="slider" aria-valuemin="0" aria-valuemax="88"><span>TILT</span><i id="tiltKnob"></i><b id="tiltDeg">0°</b></div>
 <button id="northBtn" class="panel" title="Reorient north (N)" aria-label="Reorient north">N</button>
 <div id="hud" class="panel"><b id="zn">Move the mouse over the map</b> · <b id="co">—</b> · zoom <b id="zm">—</b> · <b id="fps">—</b> fps</div>
 <div id="toast" class="panel"></div>
@@ -233,7 +241,14 @@ const VIEWS = {
   all: { center: at(156, 131), zoom: 2.55 }
 };
 const TOUCH = matchMedia('(pointer: coarse)').matches, SMALL = Math.min(innerWidth, innerHeight) < 700;
-if (SMALL) { const dz = Math.max(-1.4, Math.log2(Math.min(innerWidth, innerHeight * 0.8) / 1000)); for (const k in VIEWS) VIEWS[k].zoom += dz; }
+let DZ = 0;
+const PORTRAIT = () => SMALL && innerHeight > innerWidth * 1.15, PADB = 104;
+if (SMALL) { DZ = Math.max(-1.4, Math.log2(Math.min(innerWidth, innerHeight * 0.8) / 1000)); for (const k in VIEWS) VIEWS[k].zoom += DZ; }
+/* where the globe sits on a portrait phone, leaving a band above and below it for the titans */
+const phoneGlobe = () => { const W = innerWidth, H = innerHeight, t = document.getElementById('top').getBoundingClientRect().bottom, b = H - PADB, avail = b - t;
+  const d = Math.max(W * 0.5, Math.min(W * 0.8, avail - 2 * Math.max(78, avail * 0.19))); return { t, b, d, cy: (t + b) / 2 }; };
+if (PORTRAIT()) { document.getElementById('top').classList.add('min'); document.getElementById('tmin').textContent = '▾';
+  VIEWS.all.zoom = Math.log2(phoneGlobe().d / 2 * 2 * Math.PI / (0.86 * 512)); }
 document.documentElement.classList.toggle('touch', TOUCH);
 const SEAS = [['The Great Sea', 157, 116, 'big'], ['The Maelstrom', 157, 142, ''], ['The Veiled Sea', 97, 116, 'big'], ['South Seas', 140, 172, 'big'], ['The Forbidding Sea', 166, 100, ''], ['Northern Reach', 126, 92, '']];
 window.map = undefined;
@@ -300,7 +315,7 @@ function setTerrain() { map.setTerrain($('#o3d').checked ? { source: 'dem', exag
 $('#o3d').onchange = setTerrain;
 $('#ex').oninput = () => { $('#exV').textContent = (+$('#ex').value).toFixed(1) + '×'; setTerrain(); };
 if (matchMedia('(max-width:720px)').matches) { $('#layers').classList.add('min'); $('#lmin').textContent = '+'; }
-const fitPad = (anim) => { if (!SMALL) return; const pad = { top: Math.round($('#top').getBoundingClientRect().bottom), bottom: 56, left: 0, right: 0 }; anim ? map.easeTo({ padding: pad, duration: 300 }) : map.setPadding(pad); };
+const fitPad = (anim) => { if (!SMALL) return; const pad = { top: Math.round($('#top').getBoundingClientRect().bottom), bottom: PORTRAIT() ? PADB : 56, left: 0, right: 0 }; anim ? map.easeTo({ padding: pad, duration: 300 }) : map.setPadding(pad); clearTimeout(fitPad.t); fitPad.t = setTimeout(() => window.paintSky?.(), anim ? 320 : 0); };
 $('#tmin').onclick = () => { const m = $('#top').classList.toggle('min'); $('#tmin').textContent = m ? '▾' : '▴'; $('#tmin').setAttribute('aria-expanded', !m); fitPad(true); };
 fitPad(false); addEventListener('resize', () => fitPad(false));
 if (SMALL) { const closeAttrib = () => document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(a => { a.classList.remove('maplibregl-compact-show'); a.removeAttribute('open'); }); map.once('load', closeAttrib); setTimeout(closeAttrib, 1500); }
@@ -532,7 +547,7 @@ function autoProj(force) {
 // 3D view keeps the planet centred: tilt is capped by zoom (flat in orbit, full 3D close in) and,
 // when 3D view is on, eases in automatically as you zoom - applied inside MapLibre's camera update so animations aren't interrupted
 let tilt3D = false, lastZ = null, lookMove = false;
-const tiltCap = z => Math.max(0, Math.min(88, (z - 2.6) * 25));
+const tiltCap = z => Math.max(0, Math.min(88, (z - DZ - 2.6) * 25));   // DZ: smaller screens show the whole globe at a lower zoom
 map.transformCameraUpdate = ({ zoom, pitch }) => {
   if (noclip || lookMove) { lastZ = zoom; return {}; }
   const z = zoom, cap = tiltCap(z), out = {};
@@ -541,7 +556,7 @@ map.transformCameraUpdate = ({ zoom, pitch }) => {
     const target = Math.min(65, cap), step = 30 * Math.abs(z - lastZ);
     p = p + Math.max(-step, Math.min(step, target - p));
   }
-  p = Math.min(p, Math.max(cap, z >= 6 ? 88 : cap));                                    // never tip the globe off-centre
+  p = Math.min(p, Math.max(cap, z - DZ >= 6 ? 88 : cap));                                    // never tip the globe off-centre
   lastZ = z;
   if (p !== pitch) out.pitch = p;
   return out;
@@ -559,6 +574,29 @@ $('#northBtn').onclick = () => map.easeTo({ bearing: 0, duration: 900 });
 map.on('rotate', () => { $('#northBtn').style.transform = `rotate(${-map.getBearing()}deg)`; });
 $('#sp').oninput = () => $('#spV').textContent = $('#sp').value;
 try { localStorage.removeItem('wowf-fov'); } catch (e) {}
+/* ---------- touch tilt pad: drag up = tilt toward the horizon (dives in from orbit when needed) ---------- */
+{
+  const pad = $('#tiltPad'), knob = $('#tiltKnob'), deg = $('#tiltDeg');
+  const MAXP = 80, show = () => { const p = map.getPitch(), h = pad.clientHeight - 84; knob.style.bottom = (42 + h * Math.min(1, p / MAXP)) + 'px'; deg.textContent = Math.round(p) + '°'; pad.setAttribute('aria-valuenow', Math.round(p)); };
+  let id = null, y0 = 0, p0 = 0, z0 = 0, want = null, raf = 0;
+  const apply = () => {
+    raf = 0; if (want === null) return;
+    const p = want, need = DZ + 2.6 + p / 25;                        // zoom at which this tilt keeps the globe centred
+    const z = map.getZoom(), cam = {};
+    if (p > tiltCap(z) && z - DZ < 6) cam.zoom = Math.min(need, 6 + DZ); // tilting up from orbit glides down toward the land
+    cam.pitch = p; stopTour(); map.jumpTo(cam);
+  };
+  pad.addEventListener('pointerdown', e => { id = e.pointerId; pad.setPointerCapture(id); y0 = e.clientY; p0 = map.getPitch(); z0 = map.getZoom(); pad.classList.add('drag'); e.preventDefault(); });
+  pad.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return;
+    want = Math.max(0, Math.min(MAXP, p0 + (y0 - e.clientY) * 0.75));
+    if (!raf) raf = requestAnimationFrame(apply);
+  });
+  const end = e => { if (e.pointerId !== id) return; id = null; want = null; pad.classList.remove('drag'); };
+  pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
+  pad.addEventListener('dblclick', () => map.easeTo({ pitch: 0, duration: 600 }));
+  map.on('pitch', show); map.on('zoom', show); show();
+}
 /* ---------- WASD flight ---------- */
 map.keyboard.disable();
 map.boxZoom.disable();
@@ -715,7 +753,7 @@ $('#noclipBtn').onclick = () => setNoclip(!noclip);
 $('#tiltBtn').onclick = () => {
   tilt3D = !tilt3D; $('#tiltBtn').classList.toggle('on', tilt3D);
   const z = map.getZoom();
-  if (tilt3D && z < 4.5) map.easeTo({ zoom: 6, pitch: Math.min(65, tiltCap(6)), duration: 2200 });   // from orbit: dive in, tilt follows
+  if (tilt3D && z - DZ < 4.5) map.easeTo({ zoom: 6 + DZ, pitch: Math.min(65, tiltCap(6 + DZ)), duration: 2200 });   // from orbit: dive in, tilt follows
   else map.easeTo({ pitch: tilt3D ? Math.min(65, tiltCap(z)) : 0, duration: 1200 });
 };
 
@@ -843,8 +881,16 @@ function paint() {
   }
   g.textAlign = 'center';
   if (skyMode === 'space') return;
+  let spots = null;
+  if (PORTRAIT()) {                                        // phone held upright: three titans above the globe, four below
+    const G = phoneGlobe(), top = [G.t + 6, G.cy - G.d / 2 - 4], bot = [G.cy + G.d / 2 + 6, G.b - 6];
+    const row = (names, [y0, y1], w) => { const h = y1 - y0, sz = Math.min(h / 1.55, w / (names.length + 0.5)); if (sz < 34) return [];
+      return names.map((n, i) => [n, w * (i + 0.5) / names.length, y0 + (h - sz * 1.5) / 2 + sz / 2, sz]); };
+    spots = Object.fromEntries([...row(['Golganneth', "Aman'Thul", 'Norgannon'], top, W), ...row(['Eonar', "Khaz'goroth", 'Sargeras', 'Aggramar'], bot, W - 62)].map(([n, x, y, sz]) => [n, { x, y, sz }]));
+  }
   for (const T of TITANS) {
-    const size = Math.min(W * 0.13, H * 0.155), ox = cx + T.at[0] * W - size / 2, oy = cy + T.at[1] * H - size / 2;
+    let size = Math.min(W * 0.13, H * 0.155), ox = cx + T.at[0] * W - size / 2, oy = cy + T.at[1] * H - size / 2;
+    if (spots) { const q = spots[T.n]; if (!q) continue; size = q.sz; ox = cx + (q.x - W / 2) - size / 2; oy = cy + (q.y - H / 2) - size / 2; }
     const P = ([x, y]) => [ox + x * size, oy + y * size];
     const rgb = T.c.join(',');
     // nebular aura around the figure
@@ -868,12 +914,13 @@ function paint() {
     // principal stars with real-looking magnitudes and tints
     T.st.forEach((pt, i) => { const [x, y] = P(pt); star(x, y, i === 0 ? .8 : 1.6 + R() * 1.6, i % 3 === 0 ? rgb : starRGB(R()), i === 0); });
     g.shadowColor = `rgba(${rgb},.8)`; g.shadowBlur = 10;
-    g.fillStyle = `rgba(${Math.min(255, T.c[0] + 30)},${Math.min(255, T.c[1] + 30)},${Math.min(255, T.c[2] + 30)},.85)`; g.font = `italic 600 ${Math.max(13, size * .085)}px Georgia,serif`;
+    g.fillStyle = `rgba(${Math.min(255, T.c[0] + 30)},${Math.min(255, T.c[1] + 30)},${Math.min(255, T.c[2] + 30)},.85)`; g.font = `italic 600 ${Math.max(spots ? 11 : 13, size * .085)}px Georgia,serif`;
     g.fillText(T.n, ox + size / 2, oy + size * 1.12);
-    g.fillStyle = 'rgba(230,236,255,.5)'; g.font = `italic ${Math.max(10, size * .055)}px Georgia,serif`; g.fillText(T.t, ox + size / 2, oy + size * 1.12 + Math.max(15, size * .085));
+    g.fillStyle = 'rgba(230,236,255,.5)'; g.font = `italic ${Math.max(spots ? 9 : 10, size * .055)}px Georgia,serif`; g.fillText(T.t, ox + size / 2, oy + size * 1.12 + Math.max(spots ? 12 : 15, size * .085));
     g.shadowBlur = 0;
   }
 }
+window.paintSky = paint;
 setSky(skyMode); addEventListener('resize', () => { clearTimeout(paint.t); paint.t = setTimeout(paint, 200); });
 const c0 = map.getCenter();
 let driftQueued = false, spShown = true;
