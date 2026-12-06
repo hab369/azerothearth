@@ -67,7 +67,10 @@ h2{font-size:12px;color:var(--dim);font-weight:600;margin:12px 0 6px}
 #layers input[type=range]{width:100%;accent-color:var(--gold)}
 #layers.min .body{display:none}
 #lhead{display:flex;justify-content:space-between;align-items:center}#lhead button{min-height:28px;padding:1px 9px}
-@media(max-width:720px){#layers{top:auto;bottom:56px}}
+@media(max-width:720px){#layers{top:auto;bottom:56px;width:auto;max-height:55vh}
+#top{padding:8px;top:8px;left:8px;width:calc(100vw - 16px)}#top .muted{display:none}#top svg{width:24px;height:24px}
+#brand{margin-bottom:6px}h1{font-size:17px}#top .row{gap:4px;margin-top:5px}
+#top .row button{min-height:32px;padding:4px 4px;font-size:12px}#top input[type=text]{padding:6px 10px}}
 </style>
 <section id="layers" class="panel">
   <div id="lhead"><b>Layers</b><button id="lmin" aria-label="Collapse">–</button></div>
@@ -284,6 +287,7 @@ function startMap() {
 function setTerrain() { map.setTerrain($('#o3d').checked ? { source: 'dem', exaggeration: +$('#ex').value } : null); }
 $('#o3d').onchange = setTerrain;
 $('#ex').oninput = () => { $('#exV').textContent = (+$('#ex').value).toFixed(1) + '×'; setTerrain(); };
+if (matchMedia('(max-width:720px)').matches) { $('#layers').classList.add('min'); $('#lmin').textContent = '+'; }
 $('#lmin').onclick = () => { $('#layers').classList.toggle('min'); $('#lmin').textContent = $('#layers').classList.contains('min') ? '+' : '–'; };
 $('#oRoads').onchange = e => ['roads', 'roads-case'].forEach(l => map.getLayer(l) && map.setLayoutProperty(l, 'visibility', e.target.checked ? 'visible' : 'none'));
 $('#oShade').onchange = e => map.setLayoutProperty('hs', 'visibility', e.target.checked ? 'visible' : 'none');
