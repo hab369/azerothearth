@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Azeroth Earth</title>
-<meta name="description" content="Azeroth Earth: a 3D globe of World of Warcraft: Forever. Fly from orbit to the road with roads, zones, towns and flight paths. Unofficial fan project.">
+<title>Az Earth</title>
+<meta name="description" content="Az Earth: a 3D globe of World of Warcraft: Forever. Fly from orbit to the road with roads, zones, towns and flight paths. Unofficial fan project.">
 <link rel="stylesheet" href="lib/maplibre-gl.css">
 <style>
 /* VOICE: an explorer's instrument over Azeroth. IDEA: Google Earth, but the planet is Azeroth.
@@ -49,7 +49,7 @@ h2{font-size:12px;color:var(--dim);font-weight:600;margin:12px 0 6px}
 <section id="top" class="panel">
   <div id="brand">
     <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="#123a5c" stroke="#e8c46e" stroke-width="1.5"/><path d="M9 11c2-2 4 0 5 3s-1 7 0 10M21 8c3 1 4 4 3 7s1 6 0 9" stroke="#8fb35a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M17 3v4M17 27v4M3 17h4M27 17h4" stroke="#e8c46e" stroke-width="1.2"/></svg>
-    <div><h1>Azeroth Earth</h1><div class="muted">World of Warcraft: Forever, from orbit to the road · unofficial fan project</div></div>
+    <div><h1>Az Earth</h1><div class="muted">World of Warcraft: Forever, from orbit to the road · unofficial fan project</div></div>
   </div>
   <input id="q" type="text" placeholder="Search zones, towns, flight masters" autocomplete="off" aria-label="Search places">
   <ul id="results"></ul>
@@ -225,7 +225,7 @@ const SEAS = [['The Great Sea', 157, 116, 'big'], ['The Maelstrom', 157, 142, ''
 window.map = undefined;
 const map = window.map = new maplibregl.Map({
   container: 'map', ...VIEWS.all, pitch: 0, fadeDuration: 0, maxTileCacheZoomLevels: 6, cancelPendingTileRequestsWhileZooming: true, refreshExpiredTiles: false, pixelRatio: Math.min(devicePixelRatio || 1, 1), maxTileCacheSize: 600, minZoom: 0.6, maxZoom: 14, maxPitch: 88, centerClampedToGround: false, renderWorldCopies: false,
-  attributionControl: { compact: true, customAttribution: 'Azeroth Earth is an unofficial, non-commercial fan project, not affiliated with Blizzard. World of Warcraft imagery &amp; terrain © Blizzard Entertainment.' },
+  attributionControl: { compact: true, customAttribution: 'Az Earth is an unofficial, non-commercial fan project, not affiliated with Blizzard. World of Warcraft imagery &amp; terrain © Blizzard Entertainment.' },
   style: {
     version: 8,
     projection: { type: 'globe' },

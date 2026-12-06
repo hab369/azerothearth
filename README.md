@@ -1,4 +1,4 @@
-# Azeroth Earth
+# Az Earth
 
 A Google Earth-style 3D globe of Azeroth from *World of Warcraft: Forever*: zoom from orbit to the road, fly with WASD, look around with the right mouse, and explore roads, zones, towns and flight paths.
 
