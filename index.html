@@ -49,12 +49,13 @@ h2{font-size:12px;color:var(--dim);font-weight:600;margin:12px 0 6px}
 <section id="top" class="panel">
   <div id="brand">
     <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="#123a5c" stroke="#e8c46e" stroke-width="1.5"/><path d="M9 11c2-2 4 0 5 3s-1 7 0 10M21 8c3 1 4 4 3 7s1 6 0 9" stroke="#8fb35a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M17 3v4M17 27v4M3 17h4M27 17h4" stroke="#e8c46e" stroke-width="1.2"/></svg>
-    <div><h1>Az Earth</h1><div class="muted">World of Warcraft: Forever, from orbit to the road · unofficial fan project</div></div>
+    <div style="flex:1"><h1>Az Earth</h1><div class="muted">World of Warcraft: Forever, from orbit to the road · unofficial fan project</div></div>
+    <button id="tmin" aria-label="Show or hide menu" aria-expanded="true">▴</button>
   </div>
   <input id="q" type="text" placeholder="Search zones, towns, flight masters" autocomplete="off" aria-label="Search places">
   <ul id="results"></ul>
   <div class="row"><button data-go="kalimdor">Kalimdor</button><button data-go="azeroth">Eastern Kingdoms</button><button data-go="all">Azeroth</button><button id="resetBtn" title="Reset to the starting view (Home)">Reset</button></div>
-  <div class="row"><button id="globeBtn" class="on">Globe</button><button id="tiltBtn">3D view</button><button id="noclipBtn" title="Free camera through terrain (V)">No-clip</button></div>
+  <div class="row"><button id="globeBtn" class="on">Globe</button><button id="tiltBtn">3D view</button><button id="noclipBtn" class="kb" title="Free camera through terrain (V)">No-clip</button></div>
   <div class="row"><button id="tourBtn">Tour ∞</button><button id="rulerBtn" title="Click points on the map to measure">Measure</button><button id="pinsBtn">Pins</button></div>
   <div id="rulerOut"></div>
   <div id="pinsBox" style="display:none"><div class="muted" style="margin-top:8px">Shift+click the map, then "Save pin".</div><ul id="pins"></ul></div>
@@ -66,6 +67,11 @@ h2{font-size:12px;color:var(--dim);font-weight:600;margin:12px 0 6px}
 .tog input{width:18px;height:18px;accent-color:var(--gold)}
 #layers input[type=range]{width:100%;accent-color:var(--gold)}
 #layers.min .body{display:none}
+#tmin{display:none;min-height:30px;padding:2px 10px}
+#map{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.touchhelp{display:none}html.touch .touchhelp{display:block}html.touch .kb{display:none}
+@media(max-width:720px){#tmin{display:block}#top.min .row,#top.min #rulerOut,#top.min #pinsBox{display:none}
+.maplibregl-ctrl-bottom-right{margin-bottom:6px}#northBtn{transform-origin:center}}
 #layers [data-fac],#layers [data-sky]{padding:6px 4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lhead{display:flex;justify-content:space-between;align-items:center}#lhead button{min-height:28px;padding:1px 9px}
 @media(max-width:720px){#layers{top:auto;bottom:56px;width:auto;max-height:55vh}
@@ -87,11 +93,10 @@ h2{font-size:12px;color:var(--dim);font-weight:600;margin:12px 0 6px}
     <input type="range" id="ex" min="0.5" max="4" step="0.1" value="1.2" aria-label="Terrain exaggeration">
     <h2>Sky</h2>
     <div style="display:flex;gap:6px"><button data-sky="titans" class="on" style="flex:1">Titans</button><button data-sky="space" style="flex:1">Stars only</button></div>
-    <h2>Camera speed <span id="spV">4</span></h2>
-    <input type="range" id="sp" min="1" max="10" step="1" value="4" aria-label="Camera speed">
-    <h2>Field of view <span id="fovV">37°</span> <button id="fovReset" style="min-height:22px;padding:0 6px;font-size:11px;margin-left:4px">reset</button></h2>
-    <input type="range" id="fov" min="15" max="110" step="1" value="37" aria-label="Field of view">
-    <div class="muted" style="margin-top:4px">W/S forward/back · A/D strafe · hold right mouse to look · Space up / C down · Q/E turn · R/F zoom · Shift = fast · V = no-clip · Home = reset view · Shift+click = location card</div>
+    <h2 class="kb">Camera speed <span id="spV">4</span></h2>
+    <input type="range" id="sp" min="1" max="10" step="1" value="4" aria-label="Camera speed" class="kb">
+    <div class="muted touchhelp" style="margin-top:4px">Drag to move · pinch to zoom · twist with two fingers to turn · drag two fingers up/down to tilt · press and hold for a location card</div>
+    <div class="muted kb" style="margin-top:4px">W/S forward/back · A/D strafe · hold right mouse to look · Space up / C down · Q/E turn · R/F zoom · Shift = fast · V = no-clip · Home = reset view · Shift+click = location card</div>
     <h2>Faction</h2>
     <div style="display:flex;gap:6px"><button data-fac="all" class="on" style="flex:1">All</button><button data-fac="alliance" style="flex:1">Alliance</button><button data-fac="horde" style="flex:1">Horde</button></div>
   </div>
@@ -227,10 +232,13 @@ const VIEWS = {
   azeroth: { center: at(M.conts.azeroth.ox + 34, M.conts.azeroth.oy + 40), zoom: 3.9 },
   all: { center: at(156, 131), zoom: 2.55 }
 };
+const TOUCH = matchMedia('(pointer: coarse)').matches, SMALL = Math.min(innerWidth, innerHeight) < 700;
+if (SMALL) { const dz = Math.max(-1.4, Math.log2(Math.min(innerWidth, innerHeight * 0.8) / 1000)); for (const k in VIEWS) VIEWS[k].zoom += dz; }
+document.documentElement.classList.toggle('touch', TOUCH);
 const SEAS = [['The Great Sea', 157, 116, 'big'], ['The Maelstrom', 157, 142, ''], ['The Veiled Sea', 97, 116, 'big'], ['South Seas', 140, 172, 'big'], ['The Forbidding Sea', 166, 100, ''], ['Northern Reach', 126, 92, '']];
 window.map = undefined;
 const map = window.map = new maplibregl.Map({
-  container: 'map', ...VIEWS.all, pitch: 0, fadeDuration: 0, maxTileCacheZoomLevels: 6, cancelPendingTileRequestsWhileZooming: true, refreshExpiredTiles: false, pixelRatio: Math.min(devicePixelRatio || 1, 1), maxTileCacheSize: 600, minZoom: 0.6, maxZoom: 14, maxPitch: 88, centerClampedToGround: false, renderWorldCopies: false,
+  container: 'map', ...VIEWS.all, pitch: 0, fadeDuration: 0, maxTileCacheZoomLevels: 6, cancelPendingTileRequestsWhileZooming: true, refreshExpiredTiles: false, pixelRatio: Math.min(devicePixelRatio || 1, 1), maxTileCacheSize: TOUCH ? 220 : 600, minZoom: 0.6, maxZoom: 14, maxPitch: 88, centerClampedToGround: false, renderWorldCopies: false,
   attributionControl: { compact: true, customAttribution: 'Az Earth is an unofficial, non-commercial fan project, not affiliated with Blizzard. World of Warcraft imagery &amp; terrain © Blizzard Entertainment.' },
   style: {
     version: 8,
@@ -248,7 +256,7 @@ const map = window.map = new maplibregl.Map({
     sky: { 'sky-color': '#24456e', 'horizon-color': '#cfe3f2', 'fog-color': '#a9c4d8', 'sky-horizon-blend': .5, 'horizon-fog-blend': .6, 'fog-ground-blend': .6, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 4, 1, 6.5, 0] }
   }
 });
-map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showZoom: !TOUCH }), 'bottom-right');
 map.addControl(new maplibregl.FullscreenControl(), 'bottom-right');
 
 ready.then(startMap);
@@ -264,7 +272,8 @@ ready.then(startMap);
     if (moving || flying) { setTimeout(() => ric(next), 600); return; }
     loadBundle(ids[i++]).then(() => setTimeout(() => ric(next), 120));
   };
-  map.once('idle', () => setTimeout(() => ric(next), 1500));
+  const saveData = navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || ''));
+  if (!TOUCH && !SMALL && !saveData) map.once('idle', () => setTimeout(() => ric(next), 1500));
 }
 let started = false;
 function startMap() {
@@ -291,6 +300,10 @@ function setTerrain() { map.setTerrain($('#o3d').checked ? { source: 'dem', exag
 $('#o3d').onchange = setTerrain;
 $('#ex').oninput = () => { $('#exV').textContent = (+$('#ex').value).toFixed(1) + '×'; setTerrain(); };
 if (matchMedia('(max-width:720px)').matches) { $('#layers').classList.add('min'); $('#lmin').textContent = '+'; }
+const fitPad = (anim) => { if (!SMALL) return; const pad = { top: Math.round($('#top').getBoundingClientRect().bottom), bottom: 56, left: 0, right: 0 }; anim ? map.easeTo({ padding: pad, duration: 300 }) : map.setPadding(pad); };
+$('#tmin').onclick = () => { const m = $('#top').classList.toggle('min'); $('#tmin').textContent = m ? '▾' : '▴'; $('#tmin').setAttribute('aria-expanded', !m); fitPad(true); };
+fitPad(false); addEventListener('resize', () => fitPad(false));
+if (SMALL) { const closeAttrib = () => document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(a => { a.classList.remove('maplibregl-compact-show'); a.removeAttribute('open'); }); map.once('load', closeAttrib); setTimeout(closeAttrib, 1500); }
 $('#lmin').onclick = () => { $('#layers').classList.toggle('min'); $('#lmin').textContent = $('#layers').classList.contains('min') ? '+' : '–'; };
 $('#oRoads').onchange = e => ['roads', 'roads-case'].forEach(l => map.getLayer(l) && map.setLayoutProperty(l, 'visibility', e.target.checked ? 'visible' : 'none'));
 $('#oShade').onchange = e => map.setLayoutProperty('hs', 'visibility', e.target.checked ? 'visible' : 'none');
@@ -412,6 +425,26 @@ map.on('click', e => {
   showPopup(e.lngLat, near && near.d < 120 ? near.p.n : null);
 });
 
+/* long-press (touch) = Shift+click: location card */
+{
+  let t = null, sx = 0, sy = 0, armed = null;
+  const el = map.getCanvasContainer();
+  const cancel = () => { clearTimeout(t); t = null; };
+  el.addEventListener('touchstart', () => { armed = null; }, { passive: true });
+  el.addEventListener('touchstart', e => {
+    cancel(); if (e.touches.length !== 1) return;
+    const r = el.getBoundingClientRect(); sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+    t = setTimeout(() => {
+      t = null; if (ruler.on) return;
+      const ll = map.unproject([sx - r.left, sy - r.top]);
+      const near = M.places.filter(p => p.k !== 'zone').map(p => ({ p, d: yd(ll, { lng: p.ll[0], lat: p.ll[1] }) })).sort((a, b) => a.d - b.d)[0];
+      navigator.vibrate?.(15); armed = [ll, near && near.d < 120 ? near.p.n : null];
+    }, 550);
+  }, { passive: true });
+  el.addEventListener('touchmove', e => { if (t && (e.touches.length > 1 || Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10)) cancel(); }, { passive: true });
+  el.addEventListener('touchend', () => { cancel(); if (armed) { const a = armed; armed = null; setTimeout(() => showPopup(a[0], a[1]), 80); } }, { passive: true }); el.addEventListener('touchcancel', cancel, { passive: true });
+}
+
 /* ---------- search ---------- */
 let sel = 0, res = [];
 const kindLabel = { zone: 'Zone', city: 'Capital', town: 'Place', flight: 'Flight master' };
@@ -525,11 +558,7 @@ addEventListener('keydown', e => { if (e.code === 'Home' && !typing()) { e.preve
 $('#northBtn').onclick = () => map.easeTo({ bearing: 0, duration: 900 });
 map.on('rotate', () => { $('#northBtn').style.transform = `rotate(${-map.getBearing()}deg)`; });
 $('#sp').oninput = () => $('#spV').textContent = $('#sp').value;
-const FOV0 = Math.round(map.getVerticalFieldOfView());
-const setFov = v => { v = Math.max(15, Math.min(110, +v)); $('#fov').value = v; $('#fovV').textContent = v + '°'; map.setVerticalFieldOfView(v); try { localStorage.setItem('wowf-fov', v); } catch (e) {} };
-$('#fov').oninput = () => setFov($('#fov').value);
-$('#fovReset').onclick = () => setFov(FOV0);
-{ let f = null; try { f = localStorage.getItem('wowf-fov'); } catch (e) {} setFov(f || FOV0); }
+try { localStorage.removeItem('wowf-fov'); } catch (e) {}
 /* ---------- WASD flight ---------- */
 map.keyboard.disable();
 map.boxZoom.disable();
