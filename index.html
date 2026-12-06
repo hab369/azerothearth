@@ -380,6 +380,20 @@ function labelImage(text, st) {
   for (const ch of chars) { g.fillText(ch, x, cy); x += g.measureText(ch).width + sp; }
   return { img: g.getImageData(0, 0, c.width, c.height), offset: st.anchor === 'left' ? -(pad + 4) : 0 };
 }
+/* one letter of a curved label, drawn sharp enough to stay crisp when the globe grows */
+const glyphCache = {};
+function glyph(ch, st, key) {
+  const id = 'g' + key + ':' + ch.codePointAt(0);
+  if (glyphCache[id]) return glyphCache[id];
+  const R = 5, c = document.createElement('canvas'), g = c.getContext('2d'); g.font = st.font;
+  const adv = g.measureText(ch).width, fsz = parseFloat(st.font.match(/(\d+(\.\d+)?)px/)[1]), pad = 4;
+  c.width = Math.ceil((adv + pad * 2) * R); c.height = Math.ceil((fsz * 1.5 + pad) * R);
+  g.scale(R, R); g.font = st.font; g.textBaseline = 'middle'; g.textAlign = 'center';
+  const cx = c.width / R / 2, cy = c.height / R / 2;
+  g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = st.halo; g.strokeText(ch, cx, cy); g.fillStyle = st.color; g.fillText(ch, cx, cy);
+  if (ch.trim()) map.addImage(id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: R });
+  return (glyphCache[id] = { id, adv, blank: !ch.trim() });
+}
 function flightImage(fac) {
   const R = 2, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 22 * R; g.scale(R, R);
   g.beginPath(); g.arc(11, 11, 9, 0, 7); g.fillStyle = { alliance: '#4a8fe8', horde: '#e0543c' }[fac] || '#e8c46e'; g.fill();
@@ -394,26 +408,33 @@ function buildLabels() {
     else { id = 'L' + i; const r = labelImage(p.n, LBL_STYLE[p.k]); map.addImage(id, r.img, { pixelRatio: 2 }); p.off = r.offset; }
     feats.push({ type: 'Feature', properties: { i, k: p.k, f: p.f || '', img: id, off: p.off || 0, n: p.n }, geometry: { type: 'Point', coordinates: p.ll } });
   });
-  SEAS.forEach(([n, c, r, big], j) => {
-    const id = 'S' + j; map.addImage(id, labelImage(n, LBL_STYLE[big ? 'seabig' : 'sea']).img, { pixelRatio: 2 });
-    feats.push({ type: 'Feature', properties: { k: 'sea', img: id, off: 0, n, big: big === 'big' }, geometry: { type: 'Point', coordinates: at(c, r) } });
-  });
-  [['KALIMDOR', 0, at(M.conts.kalimdor.ox + 33, M.conts.kalimdor.oy + 36)], ['EASTERN', -13, at(M.conts.azeroth.ox + 33, M.conts.azeroth.oy + 38)], ['KINGDOMS', 13, at(M.conts.azeroth.ox + 33, M.conts.azeroth.oy + 38)]].forEach(([n, dy, c], j) => {
-    const id = 'C' + j; map.addImage(id, labelImage(n, LBL_STYLE.cont).img, { pixelRatio: 2 });
-    feats.push({ type: 'Feature', properties: { k: 'cont', img: id, off: 0, n, dy }, geometry: { type: 'Point', coordinates: c } });
-  });
+  /* far-view names are laid letter by letter onto the globe, so they bend with its curve and lean away at the edge */
+  const ZO0 = VIEWS.all.zoom - 2.55, zr0 = 2.55 + ZO0, fs0 = Math.max(0.74, Math.min(1, Math.min(innerWidth, innerHeight) / 800));
+  const Rpx = (globeR() || 0.8 * 512 * 2 ** map.getZoom() / (2 * Math.PI)), s0 = fs0 * 2 ** (map.getZoom() - zr0), dpp = Rpx * Math.PI / 180;
+  const curved = (text, st, key, [lng, lat], dy, props) => {
+    const gs = [...text].map(ch => glyph(ch, st, key)), sp = st.spacing || 0;
+    const tw = gs.reduce((w, g) => w + g.adv + sp, -sp); let x = -tw / 2;
+    const la = lat - dy * s0 / dpp;
+    for (const g of gs) { const mid = x + g.adv / 2; x += g.adv + sp; if (g.blank) continue;
+      feats.push({ type: 'Feature', properties: { ...props, img: g.id, off: 0, n: text }, geometry: { type: 'Point', coordinates: [lng + mid * s0 / (dpp * Math.cos(la * Math.PI / 180)), la] } }); }
+  };
+  SEAS.forEach(([n, c, r, big]) => curved(n, LBL_STYLE[big ? 'seabig' : 'sea'], big ? 'B' : 's', at(c, r), 0, { k: 'sea', big: big === 'big' }));
+  curved('KALIMDOR', LBL_STYLE.cont, 'c', at(M.conts.kalimdor.ox + 33, M.conts.kalimdor.oy + 36), 0, { k: 'cont' });
+  curved('EASTERN', LBL_STYLE.cont, 'c', at(M.conts.azeroth.ox + 33, M.conts.azeroth.oy + 38), -13, { k: 'cont' });
+  curved('KINGDOMS', LBL_STYLE.cont, 'c', at(M.conts.azeroth.ox + 33, M.conts.azeroth.oy + 38), 13, { k: 'cont' });
   map.addSource('places', { type: 'geojson', data: { type: 'FeatureCollection', features: feats } });
   const base = { type: 'symbol', source: 'places', layout: { 'icon-image': ['get', 'img'], 'icon-padding': 2 } };
   const L = (id, k, minz, maxz, anchor, extra = {}) => map.addLayer({ ...base, id, minzoom: minz, maxzoom: maxz, filter: ['==', ['get', 'k'], k],
     layout: { ...base.layout, 'icon-anchor': anchor, ...(anchor === 'left' ? { 'icon-offset': [-10, 0] } : {}), ...extra } });
   // ZO: phones show the whole globe at a lower zoom number, so every label threshold moves with it
   // far-view text keeps a readable size on any screen and shrinks only a little as the globe shrinks
-  const ZO = VIEWS.all.zoom - 2.55, zr = 2.55 + ZO, fs = Math.max(0.62, Math.min(1, Math.min(innerWidth, innerHeight) / 800));
-  const far = ['interpolate', ['exponential', 2], ['zoom'], zr - 0.75, Math.max(0.5, fs * 0.6), zr, fs];
-  L('lbl-sea', 'sea', 0, 6.5 + ZO, 'center', { 'icon-allow-overlap': true, 'icon-pitch-alignment': 'map', 'icon-rotation-alignment': 'map', 'icon-size': far });
-  map.setPaintProperty('lbl-sea', 'icon-opacity', ['step', ['zoom'], ['case', ['get', 'big'], 1, 0], zr - 0.45, 1]);   // tiny globe: only the great seas
-  L('lbl-cont', 'cont', 0, 3.8 + ZO, 'center', { 'icon-allow-overlap': true, 'icon-size': far, 'icon-offset': ['literal', [0, 0]] });
-  map.setLayoutProperty('lbl-cont', 'icon-offset', ['case', ['==', ['get', 'dy'], 0], ['literal', [0, 0]], ['>', ['get', 'dy'], 0], ['literal', [0, 13]], ['literal', [0, -13]]]);
+  const ZO = VIEWS.all.zoom - 2.55, zr = 2.55 + ZO, fs = Math.max(0.74, Math.min(1, Math.min(innerWidth, innerHeight) / 800));
+  const onGlobe = { 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-pitch-alignment': 'map', 'icon-rotation-alignment': 'map',
+    'icon-size': ['interpolate', ['exponential', 2], ['zoom'], zr - 4, fs * 2 ** -4, zr + 4, fs * 2 ** 4] };   // letters grow exactly with the globe
+  L('lbl-sea', 'sea', 0, zr + 2.1, 'center', onGlobe);
+  map.setPaintProperty('lbl-sea', 'icon-opacity', ['interpolate', ['linear'], ['zoom'], zr - 0.55, ['case', ['get', 'big'], 1, 0], zr - 0.4, 1, zr + 1.6, 1, zr + 2.1, 0]);
+  L('lbl-cont', 'cont', 0, 3.8 + ZO, 'center', onGlobe);
+  map.setPaintProperty('lbl-cont', 'icon-opacity', ['interpolate', ['linear'], ['zoom'], 3.3 + ZO, 1, 3.8 + ZO, 0]);
   L('lbl-town', 'town', 6.3 + ZO, 24, 'left', { 'symbol-sort-key': 3 });
   L('lbl-flight', 'flight', 5.2 + ZO, 24, 'center', { 'icon-allow-overlap': true });
   L('lbl-zone', 'zone', 3.8 + ZO, 7.2 + ZO, 'center', { 'symbol-sort-key': 1 });
