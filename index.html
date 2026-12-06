@@ -418,7 +418,10 @@ function buildLabels() {
     for (const g of gs) { const mid = x + g.adv / 2; x += g.adv + sp; if (g.blank) continue;
       feats.push({ type: 'Feature', properties: { ...props, img: g.id, off: 0, n: text }, geometry: { type: 'Point', coordinates: [lng + mid * s0 / (dpp * Math.cos(la * Math.PI / 180)), la] } }); }
   };
-  SEAS.forEach(([n, c, r, big]) => curved(n, LBL_STYLE[big ? 'seabig' : 'sea'], big ? 'B' : 's', at(c, r), 0, { k: 'sea', big: big === 'big' }));
+  SEAS.forEach(([n, c, r, big], j) => {                   // ocean names: one flat label each, same readable size at every zoom
+    const id = 'S' + j; map.addImage(id, labelImage(n, LBL_STYLE[big ? 'seabig' : 'sea']).img, { pixelRatio: 2 });
+    feats.push({ type: 'Feature', properties: { k: 'sea', img: id, off: 0, n, big: big === 'big' }, geometry: { type: 'Point', coordinates: at(c, r) } });
+  });
   curved('KALIMDOR', LBL_STYLE.cont, 'c', at(M.conts.kalimdor.ox + 33, M.conts.kalimdor.oy + 36), 0, { k: 'cont' });
   curved('EASTERN', LBL_STYLE.cont, 'c', at(M.conts.azeroth.ox + 33, M.conts.azeroth.oy + 38), -13, { k: 'cont' });
   curved('KINGDOMS', LBL_STYLE.cont, 'c', at(M.conts.azeroth.ox + 33, M.conts.azeroth.oy + 38), 13, { k: 'cont' });
@@ -431,8 +434,8 @@ function buildLabels() {
   const ZO = VIEWS.all.zoom - 2.55, zr = 2.55 + ZO, fs = Math.max(0.74, Math.min(1, Math.min(innerWidth, innerHeight) / 800));
   const onGlobe = { 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-pitch-alignment': 'map', 'icon-rotation-alignment': 'map',
     'icon-size': ['interpolate', ['exponential', 2], ['zoom'], zr - 4, fs * 2 ** -4, zr + 4, fs * 2 ** 4] };   // letters grow exactly with the globe
-  L('lbl-sea', 'sea', 0, zr + 2.1, 'center', onGlobe);
-  map.setPaintProperty('lbl-sea', 'icon-opacity', ['interpolate', ['linear'], ['zoom'], zr - 0.55, ['case', ['get', 'big'], 1, 0], zr - 0.4, 1, zr + 1.6, 1, zr + 2.1, 0]);
+  L('lbl-sea', 'sea', 0, 6.5 + ZO, 'center', { 'icon-allow-overlap': true, 'icon-pitch-alignment': 'map', 'icon-rotation-alignment': 'map', 'icon-size': fs });
+  map.setPaintProperty('lbl-sea', 'icon-opacity', ['step', ['zoom'], ['case', ['get', 'big'], 1, 0], zr - 0.45, 1]);   // tiny globe: only the great seas
   L('lbl-cont', 'cont', 0, 3.8 + ZO, 'center', onGlobe);
   map.setPaintProperty('lbl-cont', 'icon-opacity', ['interpolate', ['linear'], ['zoom'], 3.3 + ZO, 1, 3.8 + ZO, 0]);
   // every name grows as you zoom in and shrinks as you zoom out, in step with the globe (gently, so close-ups stay readable)
