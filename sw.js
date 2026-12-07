@@ -32,6 +32,6 @@ async function staleWhileRevalidate(req, name) {
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  if (u.pathname.includes('/data/t/') || u.pathname.includes('/lib/')) e.respondWith(cacheFirst(e.request, TILES));   // map pieces never change in place
+  if (u.pathname.includes('/data/t/') || u.pathname.includes('/lib/') || /\/data\/pack\/.+\.bin$/.test(u.pathname)) e.respondWith(cacheFirst(e.request, TILES));   // map pieces never change in place
   else if (/\/data\/[^/]+\.js$/.test(u.pathname)) e.respondWith(staleWhileRevalidate(e.request, SHELL));          // place names, roads
 });

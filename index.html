@@ -31,6 +31,7 @@ h2{font-size:12px;color:var(--dim);font-weight:600;margin:12px 0 6px}
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
 <div id="map"></div>
+<div id="loader"><h2>AZ EARTH</h2><p>Loading Azeroth&hellip;</p><div class="bar"><i></i></div><small></small><button type="button">Skip</button></div>
 
 <style>
 #top{top:12px;left:12px;width:min(370px,calc(100vw - 24px));padding:12px;max-height:calc(100vh - 80px);overflow:auto}
@@ -113,6 +114,14 @@ html:not(.touch) #tiltPad{transform:translateY(-30%)}
 
 <style>
 #northBtn{right:8px;bottom:254px;width:44px;height:44px;border-radius:50%;padding:0;font:700 16px Georgia,serif;color:var(--gold);display:grid;place-items:center;transition:transform .2s}
+#loader{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(ellipse at center,#12304d 0%,#08121e 70%);color:var(--ink);transition:opacity .6s}
+#loader.gone{opacity:0;pointer-events:none}
+#loader h2{font:700 34px/1 Georgia,"Times New Roman",serif;color:var(--gold);margin:0;letter-spacing:.04em}
+#loader p{margin:0;color:var(--dim);font-size:14px}
+#loader .bar{width:min(360px,72vw);height:8px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden;border:1px solid var(--line)}
+#loader .bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .25s}
+#loader small{color:var(--dim);font-size:12px;min-height:1em}
+#loader button{margin-top:6px;font-size:12px;padding:4px 12px;opacity:.75}
 #hud{left:12px;bottom:12px;padding:7px 12px;font-size:13px;color:var(--dim);white-space:nowrap}
 #hud b{color:var(--ink);font-weight:600}
 #toast{left:50%;top:14px;transform:translateX(-50%);padding:9px 16px;display:none;z-index:9;font:600 16px Georgia,serif;color:var(--gold)}
@@ -182,6 +191,43 @@ const bundleOf = (kind, z, x, y) => kind === 'i' && z < 2 ? 'i01_0_0' : `${kind}
 // opened from disk, the big bundles are used instead
 const ONLINE = /^https?:/.test(location.protocol);
 const inflight = new Map();
+/* every piece loaded during this visit stays in memory, so looking back never reloads it */
+const MEM = new Map();
+const keepAll = () => !TOUCH && !SMALL;
+/* the map is also packed into a few dozen bundles: the far-out levels load behind the loading screen,
+   the close levels follow quietly in the background (one request per bundle instead of thousands) */
+const packOf = (kind, z, x, y) => kind === 'p' || (kind === 'i' && z <= 6) || (kind === 'd' && z <= 5) ? 'core'
+  : kind === 'i' && z === 7 ? 'i7' : kind === 'i' && z === 8 ? `i8_${x >> 5}` : kind === 'i' && z === 9 ? `i9_${x >> 5}_${y >> 5}`
+  : kind === 'i' && z === 10 ? `i10_${x >> 6}_${y >> 6}` : kind === 'd' && z === 6 ? 'd6' : kind === 'd' && z === 7 ? `d7_${x >> 5}` : null;
+let PACKS = new Map();
+const packP = new Map();
+const packIndex = ONLINE ? fetch('data/pack/index.json').then(r => r.ok ? r.json() : []).then(a => (PACKS = new Map(a.map(p => [p.g, p])))).catch(() => PACKS) : Promise.resolve(PACKS);
+function loadPack(g, onBytes) {
+  if (packP.has(g)) return packP.get(g);
+  const p = (async () => {
+    const info = PACKS.get(g); if (!info) return;
+    for (let i = 0; i < 6; i++) {
+      try {
+        const r = await fetch(`data/pack/${info.f}.bin`);
+        if (r.ok) {
+          let buf;
+          if (onBytes && r.body) {
+            const rd = r.body.getReader(), parts = []; let n = 0;
+            for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onBytes(value.length); }
+            buf = new Uint8Array(n); let o = 0; for (const v of parts) { buf.set(v, o); o += v.length; }
+          } else buf = new Uint8Array(await r.arrayBuffer());
+          const hl = new DataView(buf.buffer).getUint32(0, true), base = 4 + hl;
+          for (const [k, o, l] of JSON.parse(new TextDecoder().decode(buf.subarray(4, base)))) if (!MEM.has(k)) MEM.set(k, buf.buffer.slice(base + o, base + o + l));
+          return;
+        }
+        if (r.status === 404) return;
+        if (r.status === 429 || r.status >= 500) window.azBusyUntil = Date.now() + 45000;
+      } catch (e) {}
+      await new Promise(res => setTimeout(res, 1000 * 2 ** i));
+    }
+  })();
+  packP.set(g, p); return p;
+}
 // map images are WebP (full quality); no format check needed before loading
 const IMG_EXT = 'webp', extReady = Promise.resolve();
 if (ONLINE && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});   // keep map pieces after the first visit
@@ -204,12 +250,15 @@ async function getTile(kind, z, x, y) {
   const k = `${kind}/${z}/${x}/${y}`;
   if (!have.has(k)) return null;
   if (ONLINE && !store[k]) {
-    // one download per piece even if the fly-ahead and the map ask at the same moment
+    if (MEM.has(k)) return MEM.get(k).slice(0);
+    const g = packOf(kind, z, x, y);
+    if (g && packP.has(g)) { await packP.get(g); if (MEM.has(k)) return MEM.get(k).slice(0); }   // its bundle is already on the way
+    // one download per piece even if two parts of the map ask at the same moment
     let p = inflight.get(k);
     if (!p) { p = fetchPiece(`data/t/${k}.webp`);
       inflight.set(k, p); p.finally(() => setTimeout(() => inflight.delete(k), 4000)); }
     const buf = await p;
-    if (buf) return buf.slice(0);
+    if (buf) { if (keepAll() || z <= 8) MEM.set(k, buf.slice(0)); return buf.slice(0); }
   }
   if (!store[k]) await loadBundle(bundleOf(kind, z, x, y));
   if (!store[k]) return null;
@@ -302,7 +351,7 @@ const SEAS = [['The Great Sea', 157, 116, 'big'], ['The Maelstrom', 157, 142, ''
 window.map = undefined;
 maplibregl.setMaxParallelImageRequests?.(48);   // more map pieces in flight at once
 const map = window.map = new maplibregl.Map({
-  container: 'map', ...VIEWS.all, pitch: 0, fadeDuration: 0, maxTileCacheZoomLevels: 6, cancelPendingTileRequestsWhileZooming: true, refreshExpiredTiles: false, pixelRatio: Math.min(devicePixelRatio || 1, 2), maxTileCacheSize: TOUCH ? 220 : 600, minZoom: 0.6, maxZoom: 11.5, maxPitch: 88, centerClampedToGround: false, renderWorldCopies: false,
+  container: 'map', ...VIEWS.all, pitch: 0, fadeDuration: 0, maxTileCacheZoomLevels: 6, cancelPendingTileRequestsWhileZooming: true, refreshExpiredTiles: false, pixelRatio: Math.min(devicePixelRatio || 1, 2), maxTileCacheSize: TOUCH ? 320 : 1400, minZoom: 0.6, maxZoom: 11.5, maxPitch: 88, centerClampedToGround: false, renderWorldCopies: false,
   attributionControl: { compact: true, customAttribution: 'Az Earth is an unofficial, non-commercial fan project, not affiliated with Blizzard. World of Warcraft imagery &amp; terrain © Blizzard Entertainment.' },
   style: {
     version: 8,
@@ -742,38 +791,38 @@ if (ONLINE) {
       const k = `i/${z}/${(x % n + n) % n}/${y}`;
       if (y < 0 || y >= n || warmed.has(k) || !have.has(k)) continue;
       if (Date.now() < window.azBusyUntil) return;
-      warmed.add(k); budget--; fetch(`data/t/${k}.${IMG_EXT}`, { priority: 'low' }).then(r => { if (r.status === 429) { window.azBusyUntil = Date.now() + 45000; warmed.delete(k); } }).catch(() => {});
+      warmed.add(k); budget--; getTile('i', z, (x % n + n) % n, y).catch(() => {});
     }
   };
   map.on('idle', warm); map.on('moveend', () => setTimeout(warm, 250));
 }
-/* ---------- computers: quietly download the whole map after the page opens (zoomed-out levels first, nearest first),
-   pausing while you move; the caching worker keeps every piece, so this happens only once per browser ---------- */
-if (ONLINE && !TOUCH && !SMALL && 'serviceWorker' in navigator) {
-  const conn = navigator.connection, metered = conn && (conn.saveData || /2g|3g/.test(conn.effectiveType || ''));
-  if (!metered) {
-    let queue = null, active = 0, done = 0;
-    const WARM_N = +(new URLSearchParams(location.search).get("warm") || 8);   // pieces in flight at once (more makes GitHub refuse requests)
-    const build = () => {
-      const c = map.getCenter(), n = z => 2 ** z;
-      const tx = (lng, z) => (lng + 180) / 360 * n(z), ty = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n(z); };
-      return M.manifest.map(k => { const [kind, z, x, y] = k.split('/'); const Z = +z;
-        const d = Math.hypot(+x + 0.5 - tx(c.lng, Z), +y + 0.5 - ty(c.lat, Z)) / n(Z);
-        return { k, ext: kind === 'd' ? 'webp' : IMG_EXT, o: (kind === 'd' ? 0.5 : 0) + Z + d * 4 }; }).sort((a, b) => a.o - b.o);
-    };
-    const pump = () => {
-      if (!queue) return;
-      if (map.isMoving() || document.hidden || !map.areTilesLoaded() || Date.now() < window.azBusyUntil) { setTimeout(pump, 400); return; }   // what you are looking at comes first
-      while (active < WARM_N && done < queue.length) {
-        const t = queue[done++]; active++;
-        fetch(`data/t/${t.k}.${t.ext}`, { priority: 'low' }).then(r => { if (r.status === 429 || r.status >= 500) { window.azBusyUntil = Date.now() + 45000; queue.push(t); } return r.ok && r.arrayBuffer(); }).catch(() => {}).finally(() => { active--; pump(); });
-      }
-    };
-    const start = () => map.once('idle', () => setTimeout(() => { queue = build(); pump(); }, 2000));
-    navigator.serviceWorker.ready.then(() => navigator.serviceWorker.controller ? start()
-      : navigator.serviceWorker.addEventListener('controllerchange', start, { once: true }));
-    window.azWarm = () => ({ done, total: queue?.length || 0 });
-  }
+/* ---------- loading screen: the far-out levels load first, then computers fetch the rest in the background ---------- */
+if (ONLINE) {
+  const conn = navigator.connection, metered = conn && (conn.saveData || /2g/.test(conn.effectiveType || ''));
+  const ov = document.getElementById('loader'), bar = ov && ov.querySelector('i'), txt = ov && ov.querySelector('small');
+  const hide = () => { if (ov && !ov.classList.contains('gone')) { ov.classList.add('gone'); setTimeout(() => ov.remove(), 700); } };
+  if (ov) ov.querySelector('button').onclick = hide;
+  packIndex.then(async () => {
+    if (!PACKS.size) return hide();
+    const first = [...PACKS.keys()].filter(g => g === 'core' || g === 'i7' || (keepAll() && g.startsWith('i8_')));
+    const total = first.reduce((a, g) => a + PACKS.get(g).b, 0); let got = 0;
+    const show = () => { if (bar) bar.style.width = (100 * Math.min(1, got / total)).toFixed(1) + '%';
+      if (txt) txt.textContent = `${(got / 1e6).toFixed(1)} of ${(total / 1e6).toFixed(0)} MB`; };
+    show();
+    await Promise.all(first.map(g => loadPack(g, n => { got += n; show(); })));
+    hide();
+    if (!keepAll() || metered) return;
+    // the rest of the map, nearest regions first, one bundle at a time, pausing while you move
+    const c = map.getCenter(), cx = (c.lng + 180) / 360, s0 = Math.sin(c.lat * Math.PI / 180), cy = 0.5 - Math.log((1 + s0) / (1 - s0)) / (4 * Math.PI);
+    const order = g => { const p = PACKS.get(g), lvl = g === 'd6' ? 8.5 : p.z + (g[0] === 'd' ? 3.5 : 0); return lvl * 10 + Math.hypot(p.cx - cx, p.cy - cy) * 40; };
+    const rest = [...PACKS.keys()].filter(g => !packP.has(g)).sort((a, b) => order(a) - order(b));
+    let done = 0; window.azWarm = () => ({ done, total: rest.length, inMemoryMB: Math.round([...MEM.values()].reduce((a, b) => a + b.byteLength, 0) / 1e6) });
+    for (const g of rest) {
+      while (map.isMoving() || document.hidden || Date.now() < window.azBusyUntil) await new Promise(r => setTimeout(r, 500));
+      await loadPack(g); done++;
+    }
+  });
+  setTimeout(hide, 60000);   // never keep the map hidden for long on a very slow connection
 }
 /* ---------- WASD flight ---------- */
 map.keyboard.disable();
