@@ -185,13 +185,28 @@ const inflight = new Map();
 // map images are WebP (full quality); no format check needed before loading
 const IMG_EXT = 'webp', extReady = Promise.resolve();
 if (ONLINE && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});   // keep map pieces after the first visit
+// GitHub answers "too many requests" (429) when pieces are asked for too fast: wait and try again instead of
+// showing a blurry stand-in for good, and tell the background downloads to back off for a while
+window.azBusyUntil = 0;
+async function fetchPiece(url) {
+  for (let i = 0; i < 7; i++) {
+    try {
+      const r = await fetch(url, { priority: 'high' });
+      if (r.ok) return await r.arrayBuffer();
+      if (r.status === 404) return null;
+      if (r.status === 429 || r.status >= 500) window.azBusyUntil = Date.now() + 45000;
+    } catch (e) {}
+    await new Promise(res => setTimeout(res, 600 * 2 ** i + Math.random() * 400));
+  }
+  return null;
+}
 async function getTile(kind, z, x, y) {
   const k = `${kind}/${z}/${x}/${y}`;
   if (!have.has(k)) return null;
   if (ONLINE && !store[k]) {
     // one download per piece even if the fly-ahead and the map ask at the same moment
     let p = inflight.get(k);
-    if (!p) { p = fetch(`data/t/${k}.webp`, { priority: 'high' }).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+    if (!p) { p = fetchPiece(`data/t/${k}.webp`);
       inflight.set(k, p); p.finally(() => setTimeout(() => inflight.delete(k), 4000)); }
     const buf = await p;
     if (buf) return buf.slice(0);
@@ -726,7 +741,8 @@ if (ONLINE) {
     for (let y = y0; y <= y1 && budget; y++) for (let x = x0; x <= x1 && budget; x++) {
       const k = `i/${z}/${(x % n + n) % n}/${y}`;
       if (y < 0 || y >= n || warmed.has(k) || !have.has(k)) continue;
-      warmed.add(k); budget--; fetch(`data/t/${k}.${IMG_EXT}`, { priority: 'low' }).catch(() => {});
+      if (Date.now() < window.azBusyUntil) return;
+      warmed.add(k); budget--; fetch(`data/t/${k}.${IMG_EXT}`, { priority: 'low' }).then(r => { if (r.status === 429) { window.azBusyUntil = Date.now() + 45000; warmed.delete(k); } }).catch(() => {});
     }
   };
   map.on('idle', warm); map.on('moveend', () => setTimeout(warm, 250));
@@ -737,7 +753,7 @@ if (ONLINE && !TOUCH && !SMALL && 'serviceWorker' in navigator) {
   const conn = navigator.connection, metered = conn && (conn.saveData || /2g|3g/.test(conn.effectiveType || ''));
   if (!metered) {
     let queue = null, active = 0, done = 0;
-    const WARM_N = +(new URLSearchParams(location.search).get("warm") || 32);   // pieces in flight at once (the server handles many at a time)
+    const WARM_N = +(new URLSearchParams(location.search).get("warm") || 8);   // pieces in flight at once (more makes GitHub refuse requests)
     const build = () => {
       const c = map.getCenter(), n = z => 2 ** z;
       const tx = (lng, z) => (lng + 180) / 360 * n(z), ty = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n(z); };
@@ -747,10 +763,10 @@ if (ONLINE && !TOUCH && !SMALL && 'serviceWorker' in navigator) {
     };
     const pump = () => {
       if (!queue) return;
-      if (map.isMoving() || document.hidden || !map.areTilesLoaded()) { setTimeout(pump, 400); return; }   // what you are looking at comes first
+      if (map.isMoving() || document.hidden || !map.areTilesLoaded() || Date.now() < window.azBusyUntil) { setTimeout(pump, 400); return; }   // what you are looking at comes first
       while (active < WARM_N && done < queue.length) {
         const t = queue[done++]; active++;
-        fetch(`data/t/${t.k}.${t.ext}`, { priority: 'low' }).then(r => r.ok && r.arrayBuffer()).catch(() => {}).finally(() => { active--; pump(); });
+        fetch(`data/t/${t.k}.${t.ext}`, { priority: 'low' }).then(r => { if (r.status === 429 || r.status >= 500) { window.azBusyUntil = Date.now() + 45000; queue.push(t); } return r.ok && r.arrayBuffer(); }).catch(() => {}).finally(() => { active--; pump(); });
       }
     };
     const start = () => map.once('idle', () => setTimeout(() => { queue = build(); pump(); }, 2000));
