@@ -429,6 +429,22 @@ function setTerrain(force) {
   if (want && map.isMoving() && !map._elevationCenter) try { map._prepareElevation(map.getCenter()); } catch (e) {}
 }
 map.on('pitch', () => setTerrain());
+/* tilted views: whatever the map leaves undrawn (a strip at the horizon, cracks between 3D ground pieces)
+   shows sky, haze and earth colours instead of the black of space behind the globe */
+{
+  const el = document.getElementById('map'); let last = '';
+  const upd = () => {
+    const p = map.getPitch(); let bg = 'transparent';
+    if (p > 35) {
+      const H = el.clientHeight || innerHeight, fov = (map.transform.fov || 36.87) * Math.PI / 180;
+      const yh = Math.max(0, Math.min(H, H / 2 - (H / 2) / Math.tan(fov / 2) * Math.tan((90 - p) * Math.PI / 180)));
+      const at = v => (100 * Math.max(0, Math.min(H, v)) / H).toFixed(1) + '%';
+      bg = `linear-gradient(to bottom,#24456e 0%,#cfe3f2 ${at(yh)},#a9c4d8 ${at(yh + H * 0.06)},#6a5a3e ${at(yh + H * 0.2)},#4a3f2c 100%)`;
+    }
+    if (bg !== last) { el.style.background = bg; last = bg; }
+  };
+  map.on('render', upd);
+}
 $('#o3d').onchange = () => setTerrain(true);
 $('#ex').oninput = () => { $('#exV').textContent = (+$('#ex').value).toFixed(1) + '×'; setTerrain(true); };
 if (matchMedia('(max-width:720px),(max-height:500px)').matches || PORTRAIT() || innerWidth < 1500) { $('#layers').classList.add('min'); $('#lmin').textContent = '+'; }
