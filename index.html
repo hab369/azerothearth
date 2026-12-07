@@ -71,7 +71,8 @@ h2{font-size:12px;color:var(--dim);font-weight:600;margin:12px 0 6px}
 #map{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .touchhelp{display:none}
 #tiltPad{display:none;position:absolute;z-index:6;left:8px;top:50%;transform:translateY(-55%);width:46px;height:210px;border-radius:23px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(10px);touch-action:none;box-shadow:0 6px 24px rgba(0,0,0,.45)}
-html.touch #tiltPad{display:block}
+html.touch #tiltPad,html.tilt3d #tiltPad{display:block}
+html:not(.touch) #tiltPad{transform:translateY(-30%)}
 #tiltPad span{position:absolute;top:8px;left:0;right:0;text-align:center;font-size:10px;letter-spacing:.12em;color:var(--dim)}
 #tiltPad b{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:11px;color:var(--gold);font-weight:600}
 #tiltPad::before{content:'';position:absolute;left:22px;top:42px;bottom:42px;width:2px;background:var(--line);border-radius:1px}
@@ -104,7 +105,7 @@ html.touch #tiltPad{display:block}
     <h2 class="kb">Camera speed <span id="spV">4</span></h2>
     <input type="range" id="sp" min="1" max="10" step="1" value="4" aria-label="Camera speed" class="kb">
     <div class="muted touchhelp" style="margin-top:4px">Drag to move · pinch to zoom · twist with two fingers to turn · slide the TILT bar (or drag two fingers up/down) to tilt · double-tap TILT to level · press and hold for a location card</div>
-    <div class="muted kb" style="margin-top:4px">W/S forward/back · A/D strafe · hold right mouse to look · Space up / C down · Q/E turn · R/F zoom · Shift = fast · V = no-clip · Home = reset view · Shift+click = location card</div>
+    <div class="muted kb" style="margin-top:4px">W/S forward/back · A/D strafe · hold right mouse to look · Shift+drag or middle-drag = tilt & turn · T/G tilt · Space up / C down · Q/E turn · R/F zoom · Shift = fast · V = no-clip · Home = reset view · Shift+click = location card</div>
     <h2>Faction</h2>
     <div style="display:flex;gap:6px"><button data-fac="all" class="on" style="flex:1">All</button><button data-fac="alliance" style="flex:1">Alliance</button><button data-fac="horde" style="flex:1">Horde</button></div>
   </div>
@@ -489,7 +490,7 @@ function showPopup(ll, title) {
 map.on('click', e => {
   if (ruler.on) return addRulerPoint(e.lngLat);
   if (clickedLabel || e.defaultPrevented) { clickedLabel = false; return; }
-  if (!e.originalEvent?.shiftKey) return;            // plain left-click does nothing; Shift+click shows the location card
+  if (suppressClick || !e.originalEvent?.shiftKey) return;            // plain left-click does nothing; Shift+click shows the location card
   const near = M.places.filter(p => p.k !== 'zone').map(p => ({ p, d: yd(e.lngLat, { lng: p.ll[0], lat: p.ll[1] }) })).sort((a, b) => a.d - b.d)[0];
   showPopup(e.lngLat, near && near.d < 120 ? near.p.n : null);
 });
@@ -619,7 +620,7 @@ map.transformCameraUpdate = ({ zoom, pitch }) => {
 };
 function resetView() {
   if (noclip) setNoclip(false);
-  tilt3D = false; $('#tiltBtn').classList.remove('on');
+  tilt3D = false; $('#tiltBtn').classList.remove('on'); document.documentElement.classList.remove('tilt3d');
   stopTour(); popup?.remove(); held.clear(); lookDX = lookDY = 0;
   wantGlobe = true; $('#globeBtn').classList.add('on'); map.setProjection({ type: 'globe' });
   map.flyTo({ ...VIEWS.all, pitch: 0, bearing: 0, duration: 2500, essential: true });
@@ -653,6 +654,25 @@ try { localStorage.removeItem('wowf-fov'); } catch (e) {}
   pad.addEventListener('dblclick', () => map.easeTo({ pitch: 0, duration: 600 }));
   map.on('pitch', show); map.on('zoom', show); show();
 }
+/* ---------- Shift+drag or middle-drag: up/down tilts, left/right turns ---------- */
+{
+  const el = map.getCanvasContainer(); let drag = null;
+  addEventListener('keydown', e => { if (e.key === 'Shift' && !noclip) map.dragPan.disable(); });
+  addEventListener('keyup', e => { if (e.key === 'Shift' && !drag) map.dragPan.enable(); });
+  addEventListener('blur', () => { if (!drag) map.dragPan.enable(); });
+  el.addEventListener('mousedown', e => {
+    if (noclip || !(e.button === 1 || (e.button === 0 && e.shiftKey))) return;
+    e.preventDefault(); stopTour(); drag = { x: e.clientX, y: e.clientY, p: map.getPitch(), b: map.getBearing(), moved: false };
+  });
+  addEventListener('mousemove', e => {
+    if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return; drag.moved = true;
+    map.jumpTo({ pitch: Math.max(0, Math.min(88, drag.p - dy * 0.3)), bearing: drag.b + dx * 0.25 });
+  });
+  addEventListener('mouseup', e => { if (!drag) return; const m = drag.moved; drag = null; if (!e.shiftKey) map.dragPan.enable(); if (m) { suppressClick = true; setTimeout(() => suppressClick = false, 0); } });
+  el.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
+}
+var suppressClick = false;
 /* ---------- WASD flight ---------- */
 map.keyboard.disable();
 map.boxZoom.disable();
@@ -680,7 +700,7 @@ addEventListener('mousemove', e => {
 });
 const held = new Set();
 const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox';
-const MOVE = { KeyW: 1, KeyS: 1, KeyA: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, KeyQ: 1, KeyE: 1, KeyR: 1, KeyF: 1, Space: 1, KeyC: 1 };
+const MOVE = { KeyW: 1, KeyS: 1, KeyA: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, KeyQ: 1, KeyE: 1, KeyR: 1, KeyF: 1, Space: 1, KeyC: 1, KeyT: 1, KeyG: 1, PageUp: 1, PageDown: 1 };
 addEventListener('keydown', e => {
   if (typing()) return;
   if (e.code === 'KeyN') { map.easeTo({ bearing: 0, duration: 900 }); return; }
@@ -698,6 +718,8 @@ function fly(t) {
   pendYaw += lookDX * sens; pendPitch += -lookDY * sens; lookDX = lookDY = 0;   // mouse look goes into a smoothing buffer
   const moving = [...held].some(k => MOVE[k]);
   const sh = held.has('Shift');
+  const tk = (held.has('KeyT') || held.has('PageUp') ? 1 : 0) - (held.has('KeyG') || held.has('PageDown') ? 1 : 0);
+  if (tk && !noclip) map.jumpTo({ pitch: Math.max(0, Math.min(88, map.getPitch() + tk * (sh ? 110 : 55) * dt)) });   // T/G: smooth tilt
   const turn = (held.has('KeyE') ? 1 : 0) - (held.has('KeyQ') ? 1 : 0);
   // Q/E: angular velocity eases up to speed and back down to rest
   yawVel += (turn * 90 * (sh ? 2 : 1) - yawVel) * (1 - Math.exp(-dt * 7));
@@ -807,7 +829,7 @@ map.on('render', () => { frames++; const n = performance.now(); if (n - fpsT > 1
 setInterval(() => { if (performance.now() - fpsT > 1500) { $('#fps').textContent = 'idle'; } }, 1500);
 $('#noclipBtn').onclick = () => setNoclip(!noclip);
 $('#tiltBtn').onclick = () => {
-  tilt3D = !tilt3D; $('#tiltBtn').classList.toggle('on', tilt3D);
+  tilt3D = !tilt3D; $('#tiltBtn').classList.toggle('on', tilt3D); document.documentElement.classList.toggle('tilt3d', tilt3D);
   const z = map.getZoom();
   stopTour();
   if (tilt3D && z - DZ < 6.2) {                            // from far out: glide down onto the nearest land, not the open sea
