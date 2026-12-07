@@ -276,6 +276,8 @@ const phoneGlobe = () => { const W = innerWidth, H = innerHeight, t = document.g
 if (SMALL && !PORTRAIT()) { document.getElementById('top').classList.add('min'); document.getElementById('tmin').textContent = '▾'; }
 if (PORTRAIT()) { document.getElementById('top').classList.add('min'); document.getElementById('tmin').textContent = '▾';
   VIEWS.all.zoom = Math.log2(phoneGlobe().d / 2 * 2 * Math.PI / (0.86 * 512)); }
+// computers: start at the size that fits the titan ring straight away, so the first pieces requested are the ones that stay on screen
+if (!SMALL && !PORTRAIT()) VIEWS.all.zoom = Math.min(VIEWS.all.zoom, Math.log2(ringMaxR() * 2 * Math.PI / (0.835 * 512)));
 document.documentElement.classList.toggle('touch', TOUCH);
 const SEAS = [['The Great Sea', 157, 116, 'big'], ['The Maelstrom', 157, 142, ''], ['The Veiled Sea', 97, 116, 'big'], ['South Seas', 140, 172, 'big'], ['The Forbidding Sea', 166, 100, ''], ['Northern Reach', 126, 92, '']];
 window.map = undefined;
@@ -735,7 +737,7 @@ if (ONLINE && !TOUCH && !SMALL && 'serviceWorker' in navigator) {
     };
     const pump = () => {
       if (!queue) return;
-      if (map.isMoving() || document.hidden) { setTimeout(pump, 700); return; }
+      if (map.isMoving() || document.hidden || !map.areTilesLoaded()) { setTimeout(pump, 400); return; }   // what you are looking at comes first
       while (active < 6 && done < queue.length) {
         const t = queue[done++]; active++;
         fetch(`data/t/${t.k}.${t.ext}`, { priority: 'low' }).then(r => r.ok && r.arrayBuffer()).catch(() => {}).finally(() => { active--; pump(); });
