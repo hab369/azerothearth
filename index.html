@@ -602,12 +602,14 @@ function autoProj(force) {
 // when 3D view is on, eases in automatically as you zoom - applied inside MapLibre's camera update so animations aren't interrupted
 let tilt3D = false, lastZ = null, lookMove = false;
 const tiltCap = z => Math.max(0, Math.min(88, (z - DZ - 2.6) * 25));   // DZ: smaller screens show the whole globe at a lower zoom
+// 3D view's preferred tilt: gentle high up, closer to the horizon near the ground
+const pitchFor = z => Math.min(tiltCap(z), Math.max(48, Math.min(76, 48 + (z - DZ - 5.5) * 7)));
 map.transformCameraUpdate = ({ zoom, pitch }) => {
   if (noclip || lookMove) { lastZ = zoom; return {}; }
   const z = zoom, cap = tiltCap(z), out = {};
   let p = pitch;
   if (tilt3D && lastZ !== null && Math.abs(z - lastZ) > 1e-4) {                      // zooming: ease toward the 3D curve
-    const target = Math.min(65, cap), step = 30 * Math.abs(z - lastZ);
+    const target = pitchFor(z), step = 30 * Math.abs(z - lastZ);
     p = p + Math.max(-step, Math.min(step, target - p));
   }
   p = Math.min(p, Math.max(cap, z - DZ >= 6 ? 88 : cap));                                    // never tip the globe off-centre
@@ -807,8 +809,13 @@ $('#noclipBtn').onclick = () => setNoclip(!noclip);
 $('#tiltBtn').onclick = () => {
   tilt3D = !tilt3D; $('#tiltBtn').classList.toggle('on', tilt3D);
   const z = map.getZoom();
-  if (tilt3D && z - DZ < 4.5) map.easeTo({ zoom: 6 + DZ, pitch: Math.min(65, tiltCap(6 + DZ)), duration: 2200 });   // from orbit: dive in, tilt follows
-  else map.easeTo({ pitch: tilt3D ? Math.min(65, tiltCap(z)) : 0, duration: 1200 });
+  stopTour();
+  if (tilt3D && z - DZ < 6.2) {                            // from far out: glide down onto the nearest land, not the open sea
+    const c = map.getCenter(); let best = null, bd = Infinity;
+    for (const p of M.places) if (p.k === 'zone') { const d = Math.hypot((p.ll[0] - c.lng) * Math.cos(c.lat * Math.PI / 180), p.ll[1] - c.lat); if (d < bd) { bd = d; best = p; } }
+    const tz = 7.3 + DZ;
+    map.flyTo({ center: best ? best.ll : c, zoom: tz, pitch: pitchFor(tz), bearing: map.getBearing(), curve: 1.3, speed: 0.9, essential: true });
+  } else map.easeTo({ pitch: tilt3D ? pitchFor(z) : 0, duration: 1200 });
 };
 
 $('#tourBtn').onclick = () => touring ? stopTour() : startTour();
