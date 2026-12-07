@@ -291,7 +291,10 @@ maplibregl.addProtocol('wow', async params => {
   if (t) return { data: t };
   await ready;
   if (kind === 'd') return { data: FLAT_DEM.slice(0) };
+  const ak = `a/${z}/${x}/${y}`;   // stand-ins built from a farther level are kept too, so each is built only once
+  if (MEM.has(ak)) return { data: MEM.get(ak).slice(0) };
   const anc = await fromAncestor(z, x, y);
+  if (anc) MEM.set(ak, anc.slice(0));
   return { data: (anc || PLAIN).slice(0) };
 });
 
