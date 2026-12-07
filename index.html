@@ -177,12 +177,19 @@ const bundleOf = (kind, z, x, y) => kind === 'i' && z < 2 ? 'i01_0_0' : `${kind}
 // online, every map piece is its own small file, so only what is on screen is fetched (many at once);
 // opened from disk, the big bundles are used instead
 const ONLINE = /^https?:/.test(location.protocol);
+// map images: AVIF (about 40% smaller) where the browser can show it, WebP otherwise
+let IMG_EXT = 'webp';
+const extReady = new Promise(res => { const t = new Image(); t.onload = () => { if (t.width === 1) IMG_EXT = 'avif'; res(); }; t.onerror = () => res();
+  t.src = 'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAIQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAAQAAAAEAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAKW1kYXQSAAoIGAAGiAhoNCAyExlHh4Yhh5555oAAAJBAyRxhQr4='; setTimeout(res, 1500); });
+if (ONLINE && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});   // keep map pieces after the first visit
 async function getTile(kind, z, x, y) {
   const k = `${kind}/${z}/${x}/${y}`;
   if (!have.has(k)) return null;
   if (ONLINE && !store[k]) {
     try {
-      const r = await fetch(`data/t/${k}.webp`, { priority: 'high' });
+      await extReady; const ext = kind === 'd' ? 'webp' : IMG_EXT;
+      let r = await fetch(`data/t/${k}.${ext}`, { priority: 'high' });
+      if (!r.ok && ext !== 'webp') r = await fetch(`data/t/${k}.webp`, { priority: 'high' });
       if (r.ok) return await r.arrayBuffer();
     } catch (e) {}
   }
@@ -334,9 +341,16 @@ function startMap() {
   };
   if (map.loaded() || map.isStyleLoaded()) go(); else map.on('load', go);
 }
-function setTerrain() { map.setTerrain($('#o3d').checked ? { source: 'dem', exaggeration: +$('#ex').value } : null); }
-$('#o3d').onchange = setTerrain;
-$('#ex').oninput = () => { $('#exV').textContent = (+$('#ex').value).toFixed(1) + '×'; setTerrain(); };
+// terrain heights are only fetched when the view is tilted (or in 3D view / no-clip): looking straight down they barely show
+let terrainOn = null;
+function setTerrain(force) {
+  const p = map.getPitch(), want = $('#o3d').checked && (tilt3D || noclip || p > (terrainOn ? 3 : 6));
+  if (want === terrainOn && !force) return;
+  terrainOn = want; map.setTerrain(want ? { source: 'dem', exaggeration: +$('#ex').value } : null);
+}
+map.on('pitch', () => setTerrain());
+$('#o3d').onchange = () => setTerrain(true);
+$('#ex').oninput = () => { $('#exV').textContent = (+$('#ex').value).toFixed(1) + '×'; setTerrain(true); };
 if (matchMedia('(max-width:720px),(max-height:500px)').matches || PORTRAIT() || innerWidth < 1500) { $('#layers').classList.add('min'); $('#lmin').textContent = '+'; }
 const fitPad = (anim) => {
   if (SMALL && !PORTRAIT()) {                              // sideways phone: nudge the globe down a little, clear of the menu
@@ -696,7 +710,7 @@ if (ONLINE) {
     for (let y = y0; y <= y1 && budget; y++) for (let x = x0; x <= x1 && budget; x++) {
       const k = `i/${z}/${(x % n + n) % n}/${y}`;
       if (y < 0 || y >= n || warmed.has(k) || !have.has(k)) continue;
-      warmed.add(k); budget--; fetch(`data/t/${k}.webp`, { priority: 'low' }).catch(() => {});
+      warmed.add(k); budget--; fetch(`data/t/${k}.${IMG_EXT}`, { priority: 'low' }).catch(() => {});
     }
   };
   map.on('idle', warm); map.on('moveend', () => setTimeout(warm, 250));
@@ -799,7 +813,7 @@ function syncFree() {
   Object.assign(fc, { lng: ll.lng, lat: ll.lat, alt, yaw: map.getBearing(), pitch: map.getPitch() });
   return true;
 }
-function setNoclip(on) {
+function setNoclip(on) { queueMicrotask(() => setTerrain());
   noclip = on; $('#noclipBtn').classList.toggle('on', on); stopTour();
   if (on) {
     const view = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: Math.max(map.getPitch(), 45) };
@@ -857,7 +871,7 @@ map.on('render', () => { frames++; const n = performance.now(); if (n - fpsT > 1
 setInterval(() => { if (performance.now() - fpsT > 1500) { $('#fps').textContent = 'idle'; } }, 1500);
 $('#noclipBtn').onclick = () => setNoclip(!noclip);
 $('#tiltBtn').onclick = () => {
-  tilt3D = !tilt3D; $('#tiltBtn').classList.toggle('on', tilt3D); document.documentElement.classList.toggle('tilt3d', tilt3D);
+  tilt3D = !tilt3D; $('#tiltBtn').classList.toggle('on', tilt3D); document.documentElement.classList.toggle('tilt3d', tilt3D); setTerrain();
   const z = map.getZoom();
   stopTour();
   if (tilt3D && z - DZ < 6.2) {                            // from far out: glide down onto the nearest land, not the open sea
