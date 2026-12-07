@@ -677,6 +677,11 @@ try { localStorage.removeItem('wowf-fov'); } catch (e) {}
   pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
   pad.addEventListener('dblclick', () => map.easeTo({ pitch: 0, duration: 600 }));
   map.on('pitch', show); map.on('zoom', show); show();
+  // keep the slider clear of the menu on short windows: centred, but never above the menu's bottom edge
+  const place = () => { const mb = document.getElementById('top').getBoundingClientRect().bottom, h = pad.offsetHeight || 210;
+    const t = Math.max(mb + 10, (innerHeight - h) / 2 + 20); pad.style.transform = 'none'; pad.style.top = Math.min(t, innerHeight - h - 60) + 'px'; };
+  addEventListener('resize', place); document.getElementById('tmin').addEventListener('click', () => setTimeout(place, 50));
+  document.getElementById('tiltBtn').addEventListener('click', () => setTimeout(place, 50)); setTimeout(place, 0);
 }
 /* ---------- Shift+drag or middle-drag: up/down tilts, left/right turns ---------- */
 {

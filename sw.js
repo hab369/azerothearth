@@ -1,7 +1,7 @@
 // Az Earth: keeps every map piece in the browser after its first download,
 // so places you have already visited load instantly, even after closing the browser.
 // Bump TILES when the map pieces themselves change; old copies are then cleared.
-const TILES = 'azearth-tiles-v3', SHELL = 'azearth-shell-v1';
+const TILES = 'azearth-tiles-v4', SHELL = 'azearth-shell-v1';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {
