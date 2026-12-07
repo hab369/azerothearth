@@ -174,9 +174,18 @@ async function solid(r, g, b, type) {
 }
 let FLAT_DEM, PLAIN;
 const bundleOf = (kind, z, x, y) => kind === 'i' && z < 2 ? 'i01_0_0' : `${kind}${z}_${Math.floor(x / M.bundle)}_${Math.floor(y / M.bundle)}`;
+// online, every map piece is its own small file, so only what is on screen is fetched (many at once);
+// opened from disk, the big bundles are used instead
+const ONLINE = /^https?:/.test(location.protocol);
 async function getTile(kind, z, x, y) {
   const k = `${kind}/${z}/${x}/${y}`;
   if (!have.has(k)) return null;
+  if (ONLINE && !store[k]) {
+    try {
+      const r = await fetch(`data/t/${k}.webp`, { priority: 'high' });
+      if (r.ok) return await r.arrayBuffer();
+    } catch (e) {}
+  }
   if (!store[k]) await loadBundle(bundleOf(kind, z, x, y));
   if (!store[k]) return null;
   const buf = await (await fetch('data:application/octet-stream;base64,' + store[k])).arrayBuffer();
@@ -263,6 +272,7 @@ if (PORTRAIT()) { document.getElementById('top').classList.add('min'); document.
 document.documentElement.classList.toggle('touch', TOUCH);
 const SEAS = [['The Great Sea', 157, 116, 'big'], ['The Maelstrom', 157, 142, ''], ['The Veiled Sea', 97, 116, 'big'], ['South Seas', 140, 172, 'big'], ['The Forbidding Sea', 166, 100, ''], ['Northern Reach', 126, 92, '']];
 window.map = undefined;
+maplibregl.setMaxParallelImageRequests?.(32);   // more map pieces in flight at once
 const map = window.map = new maplibregl.Map({
   container: 'map', ...VIEWS.all, pitch: 0, fadeDuration: 0, maxTileCacheZoomLevels: 6, cancelPendingTileRequestsWhileZooming: true, refreshExpiredTiles: false, pixelRatio: Math.min(devicePixelRatio || 1, 2), maxTileCacheSize: TOUCH ? 220 : 600, minZoom: 0.6, maxZoom: 14, maxPitch: 88, centerClampedToGround: false, renderWorldCopies: false,
   attributionControl: { compact: true, customAttribution: 'Az Earth is an unofficial, non-commercial fan project, not affiliated with Blizzard. World of Warcraft imagery &amp; terrain © Blizzard Entertainment.' },
@@ -299,7 +309,7 @@ ready.then(startMap);
     loadBundle(ids[i++]).then(() => setTimeout(() => ric(next), 120));
   };
   const saveData = navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || ''));
-  if (!TOUCH && !SMALL && !saveData) map.once('idle', () => setTimeout(() => ric(next), 1500));
+  if (!ONLINE && !TOUCH && !SMALL && !saveData) map.once('idle', () => setTimeout(() => ric(next), 1500));   // from disk only: warm up every bundle
 }
 let started = false;
 function startMap() {
@@ -673,6 +683,24 @@ try { localStorage.removeItem('wowf-fov'); } catch (e) {}
   el.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
 }
 var suppressClick = false;
+/* ---------- online: quietly fetch the ring of map pieces just outside the view, so panning finds them ready ---------- */
+if (ONLINE) {
+  const warmed = new Set();
+  const warm = () => {
+    if (map.isMoving()) return;
+    const z = Math.min(M.nz ?? 9, Math.floor(map.getZoom() + 1)), n = 2 ** z, b = map.getBounds();
+    const tx = lng => Math.floor((lng + 180) / 360 * n), ty = lat => { const s = Math.sin(Math.max(-85, Math.min(85, lat)) * Math.PI / 180); return Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n); };
+    const x0 = tx(b.getWest()) - 2, x1 = tx(b.getEast()) + 2, y0 = ty(b.getNorth()) - 2, y1 = ty(b.getSouth()) + 2;
+    if ((x1 - x0) * (y1 - y0) > 900) return;
+    let budget = 60;
+    for (let y = y0; y <= y1 && budget; y++) for (let x = x0; x <= x1 && budget; x++) {
+      const k = `i/${z}/${(x % n + n) % n}/${y}`;
+      if (y < 0 || y >= n || warmed.has(k) || !have.has(k)) continue;
+      warmed.add(k); budget--; fetch(`data/t/${k}.webp`, { priority: 'low' }).catch(() => {});
+    }
+  };
+  map.on('idle', warm); map.on('moveend', () => setTimeout(warm, 250));
+}
 /* ---------- WASD flight ---------- */
 map.keyboard.disable();
 map.boxZoom.disable();
