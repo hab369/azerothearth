@@ -733,6 +733,7 @@ if (ONLINE && !TOUCH && !SMALL && 'serviceWorker' in navigator) {
   const conn = navigator.connection, metered = conn && (conn.saveData || /2g|3g/.test(conn.effectiveType || ''));
   if (!metered) {
     let queue = null, active = 0, done = 0;
+    const WARM_N = +(new URLSearchParams(location.search).get("warm") || 32);   // pieces in flight at once (the server handles many at a time)
     const build = () => {
       const c = map.getCenter(), n = z => 2 ** z;
       const tx = (lng, z) => (lng + 180) / 360 * n(z), ty = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n(z); };
@@ -743,7 +744,7 @@ if (ONLINE && !TOUCH && !SMALL && 'serviceWorker' in navigator) {
     const pump = () => {
       if (!queue) return;
       if (map.isMoving() || document.hidden || !map.areTilesLoaded()) { setTimeout(pump, 400); return; }   // what you are looking at comes first
-      while (active < 6 && done < queue.length) {
+      while (active < WARM_N && done < queue.length) {
         const t = queue[done++]; active++;
         fetch(`data/t/${t.k}.${t.ext}`, { priority: 'low' }).then(r => r.ok && r.arrayBuffer()).catch(() => {}).finally(() => { active--; pump(); });
       }
