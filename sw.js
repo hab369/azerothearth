@@ -11,6 +11,8 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
   // close-up pieces were re-saved lighter again: drop old saved copies of that level once
   if (!(await tc.match('purge-i9-q74'))) { for (const r of await tc.keys()) if (r.url.includes('/data/t/i/9/')) await tc.delete(r);
     await tc.put('purge-i9-q74', new Response('1')); }
+  if (!(await tc.match('purge-i10-seams'))) { for (const r of await tc.keys()) if (r.url.includes('/data/t/i/10/')) await tc.delete(r);
+    await tc.put('purge-i10-seams', new Response('1')); }   // close-up pieces re-saved with edges evened out
   await self.clients.claim();
 })()));
 
