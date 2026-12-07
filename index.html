@@ -147,6 +147,7 @@ body.hz .lbl.zone,body.ht .lbl.town,body.hc .lbl.city,body.hf .lbl.flight,body.h
 
 <script src="lib/maplibre-gl.js"></script>
 <script src="data/meta.js"></script>
+<script src="data/up.js"></script>
 <script src="data/roads.js"></script>
 <script>
 {
@@ -159,6 +160,9 @@ M.places.forEach(p => { if (p.k === 'zone' && CAPITALS.has(p.n)) p.k = 'city'; }
 
 /* ---------- tile store: data bundles are plain scripts so the page works straight from disk ---------- */
 const have = new Set(M.manifest), store = Object.create(null), pending = Object.create(null);
+// extra close-up level (10): game pictures upscaled 2x, land only; sea pieces there are drawn from level 9
+if (window.WOWUP) { for (const p of WOWUP.split(' ')) { const [x, y] = p.split('.').map(Number);
+  for (let d = 0; d < 4; d++) have.add(`i/10/${2 * x + (d & 1)}/${2 * y + (d >> 1)}`); } M.nz = 10; }
 window.WOWT = obj => Object.assign(store, obj);
 function loadBundle(id) {
   if (!pending[id]) pending[id] = new Promise(res => {
