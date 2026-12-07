@@ -179,7 +179,7 @@ const bundleOf = (kind, z, x, y) => kind === 'i' && z < 2 ? 'i01_0_0' : `${kind}
 const ONLINE = /^https?:/.test(location.protocol);
 // map images: AVIF (about 40% smaller) where the browser can show it, WebP otherwise
 let IMG_EXT = 'webp';
-const extReady = new Promise(res => { const t = new Image(); t.onload = () => { if (t.width === 1) IMG_EXT = 'avif'; res(); }; t.onerror = () => res();
+const extReady = new Promise(res => { const t = new Image(); t.onload = () => { res();   /* AVIF disabled: full texture quality */ }; t.onerror = () => res();
   t.src = 'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAIQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAAQAAAAEAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAKW1kYXQSAAoIGAAGiAhoNCAyExlHh4Yhh5555oAAAJBAyRxhQr4='; setTimeout(res, 1500); });
 if (ONLINE && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});   // keep map pieces after the first visit
 async function getTile(kind, z, x, y) {
