@@ -31,7 +31,7 @@ h2{font-size:12px;color:var(--dim);font-weight:600;margin:12px 0 6px}
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
 <div id="map"></div>
-<div id="loader"><h2>AZ EARTH</h2><p>Loading Azeroth&hellip;</p><div class="bar"><i></i></div><small></small><button type="button">Skip</button></div>
+<div id="loader"><h2>AZ EARTH</h2><p>Loading all of Azeroth&hellip;</p><div class="bar"><i></i></div><small></small><button type="button">Skip</button></div>
 
 <style>
 #top{top:12px;left:12px;width:min(370px,calc(100vw - 24px));padding:12px;max-height:calc(100vh - 80px);overflow:auto}
@@ -804,25 +804,25 @@ if (ONLINE) {
   if (ov) ov.querySelector('button').onclick = hide;
   packIndex.then(async () => {
     if (!PACKS.size) return hide();
-    const first = [...PACKS.keys()].filter(g => g === 'core' || g === 'i7' || (keepAll() && g.startsWith('i8_')));
-    const total = first.reduce((a, g) => a + PACKS.get(g).b, 0); let got = 0;
-    const show = () => { if (bar) bar.style.width = (100 * Math.min(1, got / total)).toFixed(1) + '%';
-      if (txt) txt.textContent = `${(got / 1e6).toFixed(1)} of ${(total / 1e6).toFixed(0)} MB`; };
-    show();
-    await Promise.all(first.map(g => loadPack(g, n => { got += n; show(); })));
-    hide();
-    if (!keepAll() || metered) return;
-    // the rest of the map, nearest regions first, one bundle at a time, pausing while you move
+    // computers: the loading screen waits for the WHOLE map, so nothing loads square by square afterwards;
+    // phones: only the far-out levels (close-ups load as you zoom, to spare data and memory)
+    const all = keepAll() && !metered;
+    const want = [...PACKS.keys()].filter(g => all || g === 'core' || g === 'i7' || g.startsWith('i8_'));
     const c = map.getCenter(), cx = (c.lng + 180) / 360, s0 = Math.sin(c.lat * Math.PI / 180), cy = 0.5 - Math.log((1 + s0) / (1 - s0)) / (4 * Math.PI);
-    const order = g => { const p = PACKS.get(g), lvl = g === 'd6' ? 8.5 : p.z + (g[0] === 'd' ? 3.5 : 0); return lvl * 10 + Math.hypot(p.cx - cx, p.cy - cy) * 40; };
-    const rest = [...PACKS.keys()].filter(g => !packP.has(g)).sort((a, b) => order(a) - order(b));
-    let done = 0; window.azWarm = () => ({ done, total: rest.length, inMemoryMB: Math.round([...MEM.values()].reduce((a, b) => a + b.byteLength, 0) / 1e6) });
-    for (const g of rest) {
-      while (map.isMoving() || document.hidden || Date.now() < window.azBusyUntil) await new Promise(r => setTimeout(r, 500));
-      await loadPack(g); done++;
-    }
+    const order = g => { const p = PACKS.get(g); return (g === 'core' ? -1 : p.z + (g[0] === 'd' ? 3.5 : 0)) * 10 + Math.hypot(p.cx - cx, p.cy - cy) * 40; };
+    want.sort((a, b) => order(a) - order(b));
+    const total = want.reduce((a, g) => a + PACKS.get(g).b, 0); let got = 0, done = 0;
+    const show = () => { if (bar) bar.style.width = (100 * Math.min(1, got / total)).toFixed(1) + '%';
+      if (txt) txt.textContent = `${(got / 1e6).toFixed(0)} of ${(total / 1e6).toFixed(0)} MB`; };
+    show();
+    window.azWarm = () => ({ done, total: want.length, inMemoryMB: Math.round([...MEM.values()].reduce((a, b) => a + b.byteLength, 0) / 1e6) });
+    let next = 0;
+    const worker = async () => { while (next < want.length) { const g = want[next++]; let mine = 0;
+      await loadPack(g, n => { got += n; mine += n; show(); }); got += Math.max(0, PACKS.get(g).b - mine); done++; show(); } };
+    await Promise.all([worker(), worker(), worker(), worker()]);   // four bundles at a time
+    hide();
   });
-  setTimeout(hide, 60000);   // never keep the map hidden for long on a very slow connection
+  setTimeout(hide, 180000);   // never keep the map hidden for long on a very slow connection (Skip works any time)
 }
 /* ---------- WASD flight ---------- */
 map.keyboard.disable();
