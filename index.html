@@ -720,6 +720,33 @@ if (ONLINE) {
   };
   map.on('idle', warm); map.on('moveend', () => setTimeout(warm, 250));
 }
+/* ---------- computers: quietly download the whole map after the page opens (zoomed-out levels first, nearest first),
+   pausing while you move; the caching worker keeps every piece, so this happens only once per browser ---------- */
+if (ONLINE && !TOUCH && !SMALL && 'serviceWorker' in navigator) {
+  const conn = navigator.connection, metered = conn && (conn.saveData || /2g|3g/.test(conn.effectiveType || ''));
+  if (!metered) {
+    let queue = null, active = 0, done = 0;
+    const build = () => {
+      const c = map.getCenter(), n = z => 2 ** z;
+      const tx = (lng, z) => (lng + 180) / 360 * n(z), ty = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n(z); };
+      return M.manifest.map(k => { const [kind, z, x, y] = k.split('/'); const Z = +z;
+        const d = Math.hypot(+x + 0.5 - tx(c.lng, Z), +y + 0.5 - ty(c.lat, Z)) / n(Z);
+        return { k, ext: kind === 'd' ? 'webp' : IMG_EXT, o: (kind === 'd' ? 0.5 : 0) + Z + d * 4 }; }).sort((a, b) => a.o - b.o);
+    };
+    const pump = () => {
+      if (!queue) return;
+      if (map.isMoving() || document.hidden) { setTimeout(pump, 700); return; }
+      while (active < 6 && done < queue.length) {
+        const t = queue[done++]; active++;
+        fetch(`data/t/${t.k}.${t.ext}`, { priority: 'low' }).then(r => r.ok && r.arrayBuffer()).catch(() => {}).finally(() => { active--; pump(); });
+      }
+    };
+    const start = () => map.once('idle', () => setTimeout(() => { queue = build(); pump(); }, 2000));
+    navigator.serviceWorker.ready.then(() => navigator.serviceWorker.controller ? start()
+      : navigator.serviceWorker.addEventListener('controllerchange', start, { once: true }));
+    window.azWarm = () => ({ done, total: queue?.length || 0 });
+  }
+}
 /* ---------- WASD flight ---------- */
 map.keyboard.disable();
 map.boxZoom.disable();
