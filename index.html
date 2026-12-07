@@ -302,7 +302,7 @@ const SEAS = [['The Great Sea', 157, 116, 'big'], ['The Maelstrom', 157, 142, ''
 window.map = undefined;
 maplibregl.setMaxParallelImageRequests?.(48);   // more map pieces in flight at once
 const map = window.map = new maplibregl.Map({
-  container: 'map', ...VIEWS.all, pitch: 0, fadeDuration: 0, maxTileCacheZoomLevels: 6, cancelPendingTileRequestsWhileZooming: true, refreshExpiredTiles: false, pixelRatio: Math.min(devicePixelRatio || 1, 2), maxTileCacheSize: TOUCH ? 220 : 600, minZoom: 0.6, maxZoom: 14, maxPitch: 88, centerClampedToGround: false, renderWorldCopies: false,
+  container: 'map', ...VIEWS.all, pitch: 0, fadeDuration: 0, maxTileCacheZoomLevels: 6, cancelPendingTileRequestsWhileZooming: true, refreshExpiredTiles: false, pixelRatio: Math.min(devicePixelRatio || 1, 2), maxTileCacheSize: TOUCH ? 220 : 600, minZoom: 0.6, maxZoom: 11.5, maxPitch: 88, centerClampedToGround: false, renderWorldCopies: false,
   attributionControl: { compact: true, customAttribution: 'Az Earth is an unofficial, non-commercial fan project, not affiliated with Blizzard. World of Warcraft imagery &amp; terrain © Blizzard Entertainment.' },
   style: {
     version: 8,
