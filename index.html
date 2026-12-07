@@ -177,10 +177,8 @@ const bundleOf = (kind, z, x, y) => kind === 'i' && z < 2 ? 'i01_0_0' : `${kind}
 // online, every map piece is its own small file, so only what is on screen is fetched (many at once);
 // opened from disk, the big bundles are used instead
 const ONLINE = /^https?:/.test(location.protocol);
-// map images: AVIF (about 40% smaller) where the browser can show it, WebP otherwise
-let IMG_EXT = 'webp';
-const extReady = new Promise(res => { const t = new Image(); t.onload = () => { res();   /* AVIF disabled: full texture quality */ }; t.onerror = () => res();
-  t.src = 'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAIQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAAQAAAAEAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAKW1kYXQSAAoIGAAGiAhoNCAyExlHh4Yhh5555oAAAJBAyRxhQr4='; setTimeout(res, 1500); });
+// map images are WebP (full quality); no format check needed before loading
+const IMG_EXT = 'webp', extReady = Promise.resolve();
 if (ONLINE && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});   // keep map pieces after the first visit
 async function getTile(kind, z, x, y) {
   const k = `${kind}/${z}/${x}/${y}`;
@@ -198,11 +196,12 @@ async function getTile(kind, z, x, y) {
   const buf = await (await fetch('data:application/octet-stream;base64,' + store[k])).arrayBuffer();
   return buf;
 }
-const ready = (async () => {
-  const c = new OffscreenCanvas(256, 256), x = c.getContext('2d'); x.fillStyle = 'rgb(1,134,160)'; x.fillRect(0, 0, 256, 256);
-  FLAT_DEM = await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer();
-  PLAIN = await getTile('p', 0, 0, 0);
-})();
+// stand-ins for missing pieces (flat ground, plain sea), prepared in parallel; real pieces never wait for them
+const ready = Promise.all([
+  (async () => { const c = new OffscreenCanvas(256, 256), x = c.getContext('2d'); x.fillStyle = 'rgb(1,134,160)'; x.fillRect(0, 0, 256, 256);
+    FLAT_DEM = await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer(); })(),
+  (async () => { PLAIN = await getTile('p', 0, 0, 0); })()
+]);
 async function fromAncestor(z, x, y) {
   for (let up = 1; up <= 3 && z - up >= 0; up++) {
     const az = z - up, ax = x >> up, ay = y >> up;
@@ -218,10 +217,10 @@ async function fromAncestor(z, x, y) {
   return null;
 }
 maplibregl.addProtocol('wow', async params => {
-  await ready;
   const [kind, z, x, y] = params.url.replace('wow://', '').split('/').map((v, i) => i ? +v : v);
   const t = await getTile(kind, z, x, y);
   if (t) return { data: t };
+  await ready;
   if (kind === 'd') return { data: FLAT_DEM.slice(0) };
   const anc = await fromAncestor(z, x, y);
   return { data: (anc || PLAIN).slice(0) };
@@ -301,10 +300,11 @@ const map = window.map = new maplibregl.Map({
     sky: { 'sky-color': '#24456e', 'horizon-color': '#cfe3f2', 'fog-color': '#a9c4d8', 'sky-horizon-blend': .5, 'horizon-fog-blend': .6, 'fog-ground-blend': .6, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 4, 1, 6.5, 0] }
   }
 });
+let styleReady = false; map.once('style.load', () => { styleReady = true; });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showZoom: !TOUCH }), 'bottom-right');
 map.addControl(new maplibregl.FullscreenControl(), 'bottom-right');
 
-ready.then(startMap);
+queueMicrotask(startMap);   // after the rest of this script has run
 /* quietly load every data bundle in the background while the map is idle, so flying never waits on a load */
 {
   const ids = [...new Set([...have].map(k => { const [kind, z, x, y] = k.split('/'); return bundleOf(kind, +z, +x, +y); }))]
@@ -341,7 +341,8 @@ function startMap() {
     map.once('idle', () => { map.triggerRepaint(); setTimeout(() => map.triggerRepaint(), 400); });
     $('#loading').style.display = 'none';
   };
-  if (map.loaded() || map.isStyleLoaded()) go(); else map.on('load', go);
+  // start as soon as the style is ready (not after the first picture finishes), so labels and roads are built while pieces download
+  if (styleReady || map.isStyleLoaded()) go(); else { map.once('style.load', go); map.once('load', go); }
 }
 // terrain heights are only fetched when the view is tilted (or in 3D view / no-clip): looking straight down they barely show
 let terrainOn = null;
