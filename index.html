@@ -361,11 +361,13 @@ const map = window.map = new maplibregl.Map({
     projection: { type: 'globe' },
     sources: {
       img: { type: 'raster', tiles: ['wow://i/{z}/{x}/{y}'], tileSize: 128, minzoom: 0, maxzoom: M.nz },
+      imgLow: { type: 'raster', tiles: ['wow://i/{z}/{x}/{y}'], tileSize: 256, minzoom: 0, maxzoom: 6 },   // low-detail backdrop: always there, so no blue gaps
       dem: { type: 'raster-dem', tiles: ['wow://d/{z}/{x}/{y}'], tileSize: 256, minzoom: 3, maxzoom: M.dz, encoding: 'mapbox' },
       hs: { type: 'raster-dem', tiles: ['wow://d/{z}/{x}/{y}'], tileSize: 256, minzoom: 3, maxzoom: M.dz, encoding: 'mapbox' }
     },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': '#1c4d76' } },
+      { id: 'imgLow', type: 'raster', source: 'imgLow', paint: { 'raster-fade-duration': 0 } },
       { id: 'img', type: 'raster', source: 'img', paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
       { id: 'hs', type: 'hillshade', source: 'hs', layout: { visibility: 'none' }, paint: { 'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 3, 0.05, 6, 0.14, 9, 0.24], 'hillshade-shadow-color': 'rgba(10,14,24,0.5)', 'hillshade-highlight-color': 'rgba(255,248,225,0.18)', 'hillshade-accent-color': 'rgba(0,0,0,0)', 'hillshade-illumination-direction': 315 } }
     ],
