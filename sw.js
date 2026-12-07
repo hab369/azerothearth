@@ -6,6 +6,8 @@ const TILES = 'azearth-tiles-v5', SHELL = 'azearth-shell-v1';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('azearth-') && k !== TILES && k !== SHELL) await caches.delete(k);
+  const fixed = ['data/t/i/4/8/7.webp','data/t/i/5/16/14.webp','data/t/i/5/17/14.webp','data/t/i/6/33/29.webp','data/t/i/6/34/29.webp','data/t/i/7/67/59.webp','data/t/i/7/68/59.webp','data/t/i/8/114/139.webp','data/t/i/8/135/118.webp','data/t/i/8/136/118.webp','data/t/i/8/137/118.webp','data/t/i/9/229/279.webp','data/t/i/9/270/236.webp','data/t/i/9/271/236.webp','data/t/i/9/272/236.webp','data/t/i/9/273/236.webp','data/t/i/9/274/236.webp','data/t/i/9/275/236.webp','data/t/i/9/275/237.webp'];   // pieces redrawn since they were saved (stray lines in open sea removed)
+  const tc = await caches.open(TILES); for (const p of fixed) await tc.delete(new URL(p, self.registration.scope).href, { ignoreSearch: true });
   await self.clients.claim();
 })()));
 
