@@ -715,7 +715,19 @@ function readProfileForm(f){
 async function viewSettings(){
   if(!S.me){ location.hash='#/signin'; return; }
   const bl = S.blocks.size ? await q(sb.from('profiles').select('id,name,class').in('id',[...S.blocks])) : [];
-  const center=`<div class="azb-card"><h2>Edit profile</h2>${profileForm(S.me,false)}</div>
+  const keys = await q(sb.from('sync_keys').select('id,hint,created_at,last_used,last_result').order('created_at'));
+  const center=`<div class="azb-card" id="azb-sync"><h2>Game sync</h2>
+      <p>Send what ${esc(S.me.name)} posts in the azerbook addon to this website automatically. Run the small Azerbook Sync program on your PC while you play.
+      Posts appear here as soon as the game saves them: when you type <b>/reload</b>, log out, switch characters or quit. (WoW addons can't go online by themselves, so the game has to save first.)</p>
+      <ol class="azb-small"><li><a href="${BASE}Azerbook-Sync.zip">Download Azerbook Sync</a> and unzip it anywhere.</li>
+        <li>Make a sync key below and copy it.</li><li>Double-click <b>Start Azerbook Sync.bat</b> and paste the key. Leave the window open while you play.</li></ol>
+      <div id="azb-newkey"></div>
+      ${keys.map(k=>{ const r=k.last_result||{}; return `<div class="azb-person"><div class="azb-spacer"><b>Key ending \u2026${esc(k.hint)}</b>
+        <div class="azb-small azb-faint">Made ${esc(ago(k.created_at))} ago \u00B7 ${k.last_used?'Last sync '+esc(ago(k.last_used))+' ago':'Not used yet'}
+        ${k.last_used?(r.ok?` \u00B7 <span style="color:var(--green)">OK${r.posts?', '+r.posts+' new posts':''}</span>`:` \u00B7 <span style="color:#ff8a80">${esc(r.error||'Failed')}</span>`):''}</div></div>
+        <button class="azb-btn small ghost" data-delkey="${k.id}">Remove</button></div>`; }).join('')}
+      <button class="azb-btn" data-newkey style="margin-top:10px">Make a sync key</button></div>
+    <div class="azb-card"><h2>Edit profile</h2>${profileForm(S.me,false)}</div>
     <div class="azb-card"><h2>Blocked</h2>${bl.map(p=>`<div class="azb-person">${av(p,'s')}<div class="azb-spacer">${esc(p.name)}</div><button class="azb-btn small ghost" data-unblock="${p.id}">Unblock</button></div>`).join('')||'<div class="azb-faint azb-small">Nobody.</div>'}
       ${S.hidden.size?`<div class="azb-small" style="margin-top:10px">${S.hidden.size} hidden post${S.hidden.size>1?'s':''} in this browser \u00B7 <a href="javascript:void 0" data-unhide>Show them again</a></div>`:''}</div>
     <div class="azb-card"><h2>Account</h2><p class="azb-faint">Signed in as ${esc(S.session.user.email)}</p>
@@ -727,6 +739,14 @@ async function viewSettings(){
   $('.azb-center').addEventListener('click', async e=>{
     const u=e.target.closest('[data-unblock]'); if(u){ try{ await q(sb.from('blocks').delete().match({blocker:S.me.id,blocked:u.dataset.unblock})); await loadBlocks(); route(true);}catch(x){err(x);} }
     if(e.target.closest('[data-unhide]')){ S.hidden.clear(); saveHidden(); route(true); }
+    if(e.target.closest('[data-newkey]')){ try{ const k=await q(sb.rpc('sync_key_create'));
+      $('#azb-newkey').innerHTML=`<div class="azb-card" style="border-color:var(--gold2)"><b>Your new sync key</b> (copy it now, it won't be shown again):
+        <div class="azb-row" style="margin-top:8px"><input readonly value="${esc(k)}" id="azb-keyv"><button class="azb-btn small" data-copykey>Copy</button></div>
+        <div class="azb-small azb-faint" style="margin-top:6px">Keep it private. Anyone with it can send ${esc(S.me.name)}'s game posts here.</div></div>`;
+      $('[data-newkey]').style.display='none'; }catch(x){err(x);} }
+    if(e.target.closest('[data-copykey]')){ const v=$('#azb-keyv'); v.select(); try{ await navigator.clipboard.writeText(v.value); toast('Copied.'); }catch(x){ document.execCommand('copy'); toast('Copied.'); } }
+    const dk=e.target.closest('[data-delkey]'); if(dk){ if(!confirm('Remove this sync key? The sync program using it will stop working.')) return;
+      try{ await q(sb.from('sync_keys').delete().eq('id',dk.dataset.delkey)); route(true);}catch(x){err(x);} }
   });
 }
 function viewAuth(mode){
@@ -776,6 +796,7 @@ async function viewImport(){
     <code class="azb-path">_forever_\\WTF\\Account\\<i>ACCOUNT</i>\\SavedVariables\\Azerbook.lua</code>
     <code class="azb-path">_forever_\\WTF\\Account\\<i>ACCOUNT</i>\\<i>REALM</i>\\<i>CHARACTER</i>\\SavedVariables\\Azerbook.lua</code>
     <p class="azb-small azb-faint">The first has all your characters, their profiles and journals. The second also has other players' public posts and your guild's announcements and events. Guild-only posts come over only if you're in that guild's azerbook page, so join it first. Log out of the game before importing so the files are up to date.</p>
+    <p class="azb-small">Want this to happen automatically while you play? Set up <a href="#/settings">Game sync</a>.</p>
     <div class="azb-drop" id="azb-drop">Drop Azerbook.lua here, or click to choose<input type="file" accept=".lua" multiple style="display:none"></div>
     <div id="azb-imp"></div></div>`;
   render(shell('import', center, '')); bindPosts(root, ()=>route(true));
@@ -834,17 +855,20 @@ function parseSavedVariables(src){
 // Turns the addon's saved files into an import payload for import_from_game().
 function azbBuildImport(files, wantName){
   const chars = {}, postMap = {}, people = {};
-  const addPosts = (src)=>{ for(const p of Object.values(src||{})){ if(p && p.id && p.text) postMap[p.id] = Object.assign(postMap[p.id]||{}, p); } };
+  const seenBy = {};   // which characters' files each post came from
+  const addPosts = (src, owner)=>{ for(const p of Object.values(src||{})){ if(p && p.id && p.text){ postMap[p.id] = Object.assign(postMap[p.id]||{}, p);
+    if(owner){ (seenBy[p.id] = seenBy[p.id] || new Set()).add(owner); } } } };
   for(const f of files){
     if(f.AzerbookAccount && f.AzerbookAccount.chars){
-      for(const [name,c] of Object.entries(f.AzerbookAccount.chars)){ chars[name] = Object.assign(chars[name]||{}, c); addPosts(c.posts); }
+      for(const [name,c] of Object.entries(f.AzerbookAccount.chars)){ chars[name] = Object.assign(chars[name]||{}, c); addPosts(c.posts, name); }
     }
     if(f.AzerbookDB){
-      const d=f.AzerbookDB; addPosts(d.posts);
+      const d=f.AzerbookDB;
       for(const [nm,v] of Object.entries(d.people||{})) people[nm]=v;
       const own = Object.values(d.posts||{}).map(p=>p.author);
       const guess = own.sort((a,b)=>own.filter(x=>x===b).length-own.filter(x=>x===a).length)[0];
       const name = d.me || guess;
+      addPosts(d.posts, name);
       if(name){ chars[name] = Object.assign({profile:d.profile, journal:d.journal}, chars[name]||{}); chars[name]._friends = d.friends; }
     }
   }
@@ -854,7 +878,12 @@ function azbBuildImport(files, wantName){
   if(!name) return { choose: names.map(nm=>({name:nm, level:chars[nm].level, class:chars[nm].class})) };
   const c = chars[name];
   const isGuildPost = p => !p.pub && (p.ann || (p.ev && p.ev.aud==='guild'));
-  const posts = Object.values(postMap).filter(p => p.author===name || p.target===name || p.pub || isGuildPost(p));
+  const guildOf = nm => ((chars[nm]&&chars[nm].guild) || (people[nm]&&people[nm].guild) || '').toLowerCase();
+  const myGuild = (c.guild||'').toLowerCase();
+  // guild-only posts: only from this character's own files, and only by members of this character's guild
+  const posts = Object.values(postMap).filter(p => isGuildPost(p)
+    ? (seenBy[p.id] && seenBy[p.id].has(name) && myGuild && guildOf(p.author)===myGuild)
+    : (p.author===name || p.target===name || p.pub));
   const ref = new Set();
   const outPosts = posts.map(p=>{
     const likes = Array.isArray(p.likes) ? [] : Object.keys(p.likes||{});
