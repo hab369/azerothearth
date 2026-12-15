@@ -70,7 +70,7 @@ body.azb-body{background:#0b0a09 url(parch.jpg) repeat; color:var(--cream); font
 .azb-post .who{font-weight:700}
 .azb-post .meta{font-size:13px; color:var(--faint)}
 .azb-post .body{margin:10px 0; white-space:pre-wrap; word-wrap:break-word; font-size:17px}
-.azb-post .tag{display:inline-block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; padding:1px 7px; border-radius:10px; border:1px solid var(--line); color:var(--gold2); margin-left:6px; vertical-align:2px}
+.tag{display:inline-block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; padding:1px 7px; border-radius:10px; border:1px solid var(--line); color:var(--gold2); margin-left:6px; vertical-align:2px}
 .azb-post .bar{display:flex; gap:4px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:4px 0; margin-top:8px}
 .azb-post .bar button{flex:1; background:none; border:0; color:var(--faint); padding:7px; border-radius:6px; font-weight:700}
 .azb-post .bar button:hover{background:var(--hi); color:var(--cream)}
@@ -134,3 +134,39 @@ code.azb-path{display:block; background:rgba(0,0,0,.5); padding:8px 10px; border
 .azb-foot{text-align:center; color:var(--faint); font-size:13px; padding:20px}
 
 .azb-left .azb-foot a{display:inline;padding:0;border-radius:0}
+
+/* presence, attunements */
+.azb-av{position:relative}
+.azb-on{position:absolute; right:-2px; bottom:-2px; width:11px; height:11px; border-radius:50%; background:var(--green); border:2px solid #120f0c}
+.azb-av.l .azb-on{width:22px;height:22px;border-width:4px;right:4px;bottom:4px}
+.azb-att{display:inline-block; font-size:11px; font-weight:700; letter-spacing:.04em; padding:1px 6px; margin:2px 4px 2px 0; border-radius:4px;
+  background:rgba(123,201,111,.12); color:#a5e69a; border:1px solid rgba(123,201,111,.35)}
+/* post menu */
+.azb-menuwrap{position:relative}
+.azb-pop{position:absolute; right:0; top:28px; z-index:10; min-width:180px; background:#1d1915; border:1px solid #6b5326; border-radius:8px; padding:4px; box-shadow:0 8px 24px rgba(0,0,0,.6)}
+.azb-pop button{display:block; width:100%; text-align:left; background:none; border:0; color:var(--cream); padding:8px 10px; border-radius:6px}
+.azb-pop button:hover{background:var(--hi)}
+.azb-post.ann{border-color:#c8a24a; box-shadow:inset 0 0 0 1px rgba(255,209,0,.25), 0 6px 20px rgba(0,0,0,.45)}
+.azb-roster{font-size:14px; margin:4px 0 6px; line-height:1.6}
+/* guilds */
+.azb-crest{width:56px; height:56px; margin:0 auto 6px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:28px; color:var(--gold);
+  background:radial-gradient(circle at 35% 30%, #5a1d14, #1a0806); border:2px solid #c8a24a; box-shadow:0 0 0 2px #000}
+.azb-crest.big{width:76px;height:76px;font-size:40px;margin:0}
+.azb-motdbox{margin:14px 0 6px; padding:10px 14px; border-left:3px solid var(--gold2); background:rgba(255,209,0,.05); border-radius:0 8px 8px 0}
+.azb-motd{color:#7bc96f; font-size:16px}
+.azb-guildhead details{margin-top:10px} .azb-guildhead summary{cursor:pointer; color:var(--gold2)}
+.azb-table{border-collapse:collapse; width:100%; font-size:14px}
+.azb-table th,.azb-table td{padding:6px 8px; border-bottom:1px solid rgba(200,162,74,.15); text-align:center}
+.azb-table th:first-child,.azb-table td:first-child{text-align:left}
+.azb-table th{color:var(--gold2); font-family:'Cinzel',serif}
+.azb-table .azb-total td{font-weight:700; color:var(--gold)}
+.azb-yes{color:var(--green); font-weight:700}
+/* messages */
+.azb-msgwrap{display:grid; grid-template-columns:240px 1fr; gap:16px}
+@media (max-width:760px){ .azb-msgwrap{grid-template-columns:1fr} }
+.azb-convo{border-radius:8px; padding:8px!important; border-bottom:0!important}
+.azb-convo:hover,.azb-convo.on{background:var(--hi); text-decoration:none!important}
+.azb-msgs{height:420px; overflow-y:auto; margin:12px 0; padding:8px; background:rgba(0,0,0,.25); border-radius:8px}
+.azb-msg{max-width:75%; margin:6px 0; padding:8px 12px; border-radius:14px; background:var(--panel2); border:1px solid rgba(255,255,255,.06); word-wrap:break-word}
+.azb-msg.mine{margin-left:auto; background:rgba(90,29,20,.55); border-color:#6b5326}
+.azb-msg span{display:block; font-size:11px; color:var(--faint); margin-top:2px}
